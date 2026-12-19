@@ -102,7 +102,17 @@ export function HanziWriterPanel({
   const safeActiveIndex = activeIndex < chars.length ? activeIndex : 0;
   const activeChar = chars[safeActiveIndex] ?? '';
   const activeCharPinyin = charPinyins[safeActiveIndex] ?? '';
-  const canvasSize = compact ? 220 : 260;
+  const [isSmallScreen, setIsSmallScreen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false,
+  );
+
+  useEffect(() => {
+    const onResize = () => setIsSmallScreen(window.innerWidth < 640);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const canvasSize = compact ? (isSmallScreen ? 200 : 220) : isSmallScreen ? 220 : 260;
 
   useEffect(() => {
     if (!activeChar) {
@@ -442,7 +452,9 @@ export function HanziWriterPanel({
       <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start sm:justify-center">
         <div className="flex flex-col items-center">
           <div
-            className="hanzi-grid-bg relative flex items-center justify-center overflow-hidden rounded-2xl border-2 border-sky-200 shadow-inner touch-none select-none"
+            className={`hanzi-grid-bg relative flex items-center justify-center overflow-hidden rounded-2xl border-2 border-sky-200 shadow-inner select-none ${
+              mode === 'practice' ? 'touch-none' : 'touch-pan-y'
+            }`}
             style={{ width: canvasSize, height: canvasSize }}
           >
             {loading && (
@@ -455,8 +467,21 @@ export function HanziWriterPanel({
                 {loadError}
               </div>
             )}
-            <div ref={containerRef} className="cursor-crosshair" />
+            <div
+              ref={containerRef}
+              className={
+                mode === 'practice'
+                  ? 'cursor-crosshair touch-none'
+                  : 'pointer-events-none touch-pan-y'
+              }
+            />
           </div>
+
+          {mode === 'practice' && (
+            <p className="mt-1.5 text-[11px] text-slate-400 sm:hidden">
+              Vẽ nét trong ô vuông • Kéo vùng ngoài ô để cuộn trang
+            </p>
+          )}
 
           <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 text-xs text-slate-600">
             <span className="rounded-full bg-slate-100 px-2.5 py-1 font-semibold text-slate-700">

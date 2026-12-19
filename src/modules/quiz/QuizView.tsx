@@ -24,6 +24,8 @@ import {
   type QuizSessionResult,
 } from '../../core/models/quiz';
 import { getVocabDeckIds, type VocabItem } from '../../core/models/vocab';
+import { useBackHandler } from '../../core/navigation/backNavigation';
+import { autoGeneratePinyin } from '../../core/utils/chinese';
 import { db } from '../../services/storage/db';
 import { vocabRepository } from '../../services/storage/indexedDbRepository';
 import { SpeakButton } from '../../shared/components/SpeakButton';
@@ -102,7 +104,7 @@ export function QuizView({
   const [phase, setPhase] = useState<QuizPhase>('setup');
   const [useWholeLibrary, setUseWholeLibrary] = useState(false);
   const [selectedDeckIds, setSelectedDeckIds] = useState<string[]>([]);
-  const [mode, setMode] = useState<QuizDirectionMode>('hanzi_to_pinyin_meaning');
+  const [mode, setMode] = useState<QuizDirectionMode>('mixed');
   const [shuffleQuestions, setShuffleQuestions] = useState(true);
   const [shuffleOptions, setShuffleOptions] = useState(true);
   const [smartDistractors, setSmartDistractors] = useState(true);
@@ -115,6 +117,15 @@ export function QuizView({
   const [sessionResult, setSessionResult] = useState<QuizSessionResult | null>(null);
   const startedAtRef = useRef<number>(Date.now());
   const lastOrderRef = useRef<string[]>([]);
+
+  // Nút Quay lại trên Android / Mobile: đang làm bài hoặc xem tổng kết -> quay về màn hình cấu hình
+  useBackHandler(
+    phase !== 'setup',
+    () => {
+      setPhase('setup');
+    },
+    50,
+  );
 
   useEffect(() => {
     if (!decks || decks.length === 0) return;
@@ -560,7 +571,9 @@ export function QuizView({
           </div>
 
           <div className="flex items-center justify-center gap-2">
-            {(currentQuestion.promptField === 'hanzi' || answered) && (
+            {(currentQuestion.promptField === 'hanzi' ||
+              currentQuestion.promptField === 'pinyin' ||
+              answered) && (
               <SpeakButton text={currentQuestion.vocab.hanzi} label="Nghe phát âm" showRateControl />
             )}
             {answered && (
@@ -635,30 +648,58 @@ export function QuizView({
         </div>
 
         {answered && (
-          <div className="flex flex-col items-stretch justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center">
-            <div className="space-y-0.5 text-sm">
-              <div className="flex flex-wrap items-baseline gap-2">
-                <span className="font-hanzi text-xl font-bold text-slate-900">
-                  {currentQuestion.vocab.hanzi}
-                </span>
-                <span className="font-semibold text-sky-700">{currentQuestion.vocab.pinyin}</span>
-                <span className="text-slate-700">— {currentQuestion.vocab.meaning}</span>
+          <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <div className="flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center">
+              <div className="space-y-0.5 text-sm">
+                <div className="flex flex-wrap items-baseline gap-2">
+                  <span className="font-hanzi text-xl font-bold text-slate-900">
+                    {currentQuestion.vocab.hanzi}
+                  </span>
+                  <span className="font-semibold text-sky-700">{currentQuestion.vocab.pinyin}</span>
+                  <span className="text-slate-700">— {currentQuestion.vocab.meaning}</span>
+                </div>
+                {currentQuestion.vocab.meta.sinoVietnamese && (
+                  <p className="text-xs text-slate-400">
+                    Hán Việt:{' '}
+                    <span className="uppercase">{currentQuestion.vocab.meta.sinoVietnamese}</span>
+                  </p>
+                )}
               </div>
-              {currentQuestion.vocab.meta.sinoVietnamese && (
-                <p className="text-xs text-slate-400">
-                  Hán Việt: <span className="uppercase">{currentQuestion.vocab.meta.sinoVietnamese}</span>
-                </p>
-              )}
+
+              <button
+                type="button"
+                onClick={handleNext}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-sky-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-sky-700"
+              >
+                {currentIndex + 1 < questions.length ? 'Câu tiếp theo' : 'Xem kết quả'}
+                <ArrowRight className="h-4 w-4" />
+              </button>
             </div>
 
-            <button
-              type="button"
-              onClick={handleNext}
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-sky-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-sky-700"
-            >
-              {currentIndex + 1 < questions.length ? 'Câu tiếp theo' : 'Xem kết quả'}
-              <ArrowRight className="h-4 w-4" />
-            </button>
+            {currentQuestion.vocab.meta.example && (
+              <div className="rounded-xl border border-sky-100 bg-sky-50/50 p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-[11px] font-bold tracking-wide text-sky-700 uppercase">
+                      Câu ví dụ
+                    </p>
+                    <p className="font-hanzi text-base font-semibold text-slate-900">
+                      {currentQuestion.vocab.meta.example}
+                    </p>
+                    <p className="text-xs font-medium text-sky-700">
+                      {currentQuestion.vocab.meta.examplePinyin ||
+                        autoGeneratePinyin(currentQuestion.vocab.meta.example)}
+                    </p>
+                    {currentQuestion.vocab.meta.exampleMeaning && (
+                      <p className="text-xs text-slate-600">
+                        {currentQuestion.vocab.meta.exampleMeaning}
+                      </p>
+                    )}
+                  </div>
+                  <SpeakButton text={currentQuestion.vocab.meta.example} className="shrink-0" />
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

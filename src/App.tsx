@@ -1,5 +1,8 @@
+import { App as CapApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import { BookMarked, GraduationCap, Layers, PenTool, Settings } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { dispatchBackAction, useBackHandler } from './core/navigation/backNavigation';
 import { DecksView } from './modules/decks/DecksView';
 import { HanziWriterModal } from './modules/hanzi-writer/HanziWriterModal';
 import { WritingLabView } from './modules/hanzi-writer/WritingLabView';
@@ -25,6 +28,7 @@ const NAV_ITEMS: Array<{
 
 export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('decks');
+  const [tabHistory, setTabHistory] = useState<NavTab[]>([]);
   const [quizTargetDeckId, setQuizTargetDeckId] = useState<string | null>(null);
   const [inspectWord, setInspectWord] = useState<{
     hanzi: string;
@@ -32,6 +36,65 @@ export function App() {
     meaning?: string;
   } | null>(null);
   const [ready, setReady] = useState(false);
+  const [exitToastVisible, setExitToastVisible] = useState(false);
+
+  const lastBackPressRef = useRef<number>(0);
+  const exitToastTimerRef = useRef<number | null>(null);
+
+  const navigateToTab = useCallback((nextTab: NavTab) => {
+    setActiveTab((currentTab) => {
+      if (currentTab === nextTab) return currentTab;
+      setTabHistory((prev) => [...prev.slice(-19), currentTab]);
+      return nextTab;
+    });
+  }, []);
+
+  // Nút Quay lại trên Android: quay lại tab đã mở trước đó khi không còn modal/màn hình con
+  useBackHandler(
+    tabHistory.length > 0,
+    () => {
+      setTabHistory((prev) => {
+        if (prev.length === 0) return prev;
+        const previousTab = prev[prev.length - 1];
+        setActiveTab(previousTab);
+        return prev.slice(0, -1);
+      });
+    },
+    10,
+  );
+
+  // Lắng nghe nút Quay lại vật lý / cử chỉ vuốt Back trên điện thoại Android (.apk)
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+
+    const listenerPromise = CapApp.addListener('backButton', () => {
+      const handled = dispatchBackAction();
+      if (handled) return;
+
+      // Ở màn hình gốc: yêu cầu bấm Back 2 lần trong 2 giây mới thoát app
+      const now = Date.now();
+      if (now - lastBackPressRef.current < 2000) {
+        void CapApp.exitApp();
+        return;
+      }
+
+      lastBackPressRef.current = now;
+      setExitToastVisible(true);
+      if (exitToastTimerRef.current !== null) {
+        window.clearTimeout(exitToastTimerRef.current);
+      }
+      exitToastTimerRef.current = window.setTimeout(() => {
+        setExitToastVisible(false);
+      }, 2000);
+    });
+
+    return () => {
+      if (exitToastTimerRef.current !== null) {
+        window.clearTimeout(exitToastTimerRef.current);
+      }
+      void listenerPromise.then((handle) => handle.remove());
+    };
+  }, []);
 
   useEffect(() => {
     vocabRepository
@@ -44,7 +107,7 @@ export function App() {
 
   const handleStartQuizForDeck = (deckId: string) => {
     setQuizTargetDeckId(deckId);
-    setActiveTab('quiz');
+    navigateToTab('quiz');
   };
 
   return (
@@ -69,7 +132,7 @@ export function App() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => navigateToTab(item.id)}
                 className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
                   active
                     ? 'bg-sky-50 text-sky-700'
@@ -104,7 +167,7 @@ export function App() {
           </span>
         </div>
         <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700">
-          v1.1
+          v1.2
         </span>
       </header>
 
@@ -150,7 +213,7 @@ export function App() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => navigateToTab(item.id)}
                 className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-semibold transition ${
                   active ? 'text-sky-600' : 'text-slate-500'
                 }`}
@@ -162,6 +225,15 @@ export function App() {
           })}
         </div>
       </nav>
+
+      {/* Thông báo bấm Quay lại lần 2 để thoát trên Android */}
+      {exitToastVisible && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex justify-center px-4 md:bottom-6">
+          <div className="rounded-full bg-slate-900/90 px-4 py-2 text-xs font-semibold text-white shadow-lg">
+            Nhấn quay lại lần nữa để thoát ứng dụng
+          </div>
+        </div>
+      )}
 
       {/* Modal xem nét chữ & tập viết dùng chung cho toàn ứng dụng */}
       <HanziWriterModal word={inspectWord} onClose={() => setInspectWord(null)} />

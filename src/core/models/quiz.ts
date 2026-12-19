@@ -34,6 +34,15 @@ export interface QuizDirectionMeta {
 
 export const QUIZ_DIRECTION_MODES: QuizDirectionMeta[] = [
   {
+    id: 'mixed',
+    label: 'Hỗn hợp ngẫu nhiên (Chống học vẹt)',
+    shortLabel: 'Hỗn hợp ngẫu nhiên',
+    description: 'Mỗi câu tự đổi ngẫu nhiên kiểu hỏi giữa Hán tự, Pinyin và Nghĩa',
+    promptField: 'mixed',
+    answerFormat: 'mixed',
+    group: 'mixed',
+  },
+  {
     id: 'hanzi_to_pinyin_meaning',
     label: 'Hán tự → Pinyin + Nghĩa',
     shortLabel: 'Hán → Pinyin + Nghĩa',
@@ -113,15 +122,6 @@ export const QUIZ_DIRECTION_MODES: QuizDirectionMeta[] = [
     promptField: 'meaning',
     answerFormat: 'hanzi_pinyin',
     group: 'meaning',
-  },
-  {
-    id: 'mixed',
-    label: 'Hỗn hợp ngẫu nhiên (Chống học vẹt)',
-    shortLabel: 'Hỗn hợp ngẫu nhiên',
-    description: 'Mỗi câu tự đổi ngẫu nhiên kiểu hỏi giữa Hán tự, Pinyin và Nghĩa',
-    promptField: 'mixed',
-    answerFormat: 'mixed',
-    group: 'mixed',
   },
 ];
 

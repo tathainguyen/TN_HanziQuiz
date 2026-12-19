@@ -13,6 +13,8 @@ export interface Deck {
 export interface VocabMeta {
   sinoVietnamese?: string;
   example?: string;
+  examplePinyin?: string;
+  exampleMeaning?: string;
   notes?: string;
   tags: string[];
 }
@@ -70,6 +72,8 @@ export interface CreateVocabInput {
   meaning: string;
   sinoVietnamese?: string;
   example?: string;
+  examplePinyin?: string;
+  exampleMeaning?: string;
   notes?: string;
   tags?: string[];
 }

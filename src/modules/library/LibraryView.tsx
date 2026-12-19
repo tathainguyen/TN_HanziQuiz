@@ -231,9 +231,12 @@ export function LibraryView({ onInspectHanzi }: LibraryViewProps) {
                       </p>
                     )}
                     {item.meta.example && (
-                      <p className="mt-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs text-slate-600">
-                        VD: {item.meta.example}
-                      </p>
+                      <div className="mt-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs text-slate-600">
+                        <p>VD: {item.meta.example}</p>
+                        {item.meta.exampleMeaning && (
+                          <p className="mt-0.5 text-slate-500">{item.meta.exampleMeaning}</p>
+                        )}
+                      </div>
                     )}
                   </div>
 

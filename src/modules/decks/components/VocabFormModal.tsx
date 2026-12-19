@@ -32,6 +32,7 @@ export function VocabFormModal({
   const [meaning, setMeaning] = useState('');
   const [sinoVietnamese, setSinoVietnamese] = useState('');
   const [example, setExample] = useState('');
+  const [exampleMeaning, setExampleMeaning] = useState('');
   const [notes, setNotes] = useState('');
   const [selectedDeckIds, setSelectedDeckIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
@@ -43,6 +44,7 @@ export function VocabFormModal({
       setMeaning(editingItem?.meaning ?? '');
       setSinoVietnamese(editingItem?.meta.sinoVietnamese ?? '');
       setExample(editingItem?.meta.example ?? '');
+      setExampleMeaning(editingItem?.meta.exampleMeaning ?? '');
       setNotes(editingItem?.meta.notes ?? '');
       if (editingItem) {
         setSelectedDeckIds(getVocabDeckIds(editingItem));
@@ -97,6 +99,8 @@ export function VocabFormModal({
         meaning: meaning.trim(),
         sinoVietnamese: sinoVietnamese.trim() || undefined,
         example: example.trim() || undefined,
+        examplePinyin: example.trim() ? autoGeneratePinyin(example) || undefined : undefined,
+        exampleMeaning: exampleMeaning.trim() || undefined,
         notes: notes.trim() || undefined,
       });
       onClose();
@@ -220,17 +224,36 @@ export function VocabFormModal({
           </div>
         </div>
 
-        <div>
-          <label className="mb-1.5 block text-sm font-medium text-slate-600">
-            Câu ví dụ <span className="text-xs text-slate-400">(tùy chọn)</span>
-          </label>
-          <input
-            type="text"
-            value={example}
-            onChange={(e) => setExample(e.target.value)}
-            placeholder="Ví dụ: 我喜欢学习中文。"
-            className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2 text-sm outline-none transition focus:border-sky-400 focus:bg-white"
-          />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-slate-600">
+              Câu ví dụ (Chữ Hán) <span className="text-xs text-slate-400">(tùy chọn)</span>
+            </label>
+            <input
+              type="text"
+              value={example}
+              onChange={(e) => setExample(e.target.value)}
+              placeholder="Ví dụ: 我喜欢学习中文。"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2 text-sm outline-none transition focus:border-sky-400 focus:bg-white"
+            />
+            {example.trim() && (
+              <p className="mt-1 text-[11px] font-medium text-sky-700">
+                Pinyin tự động: {autoGeneratePinyin(example)}
+              </p>
+            )}
+          </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-slate-600">
+              Nghĩa câu ví dụ <span className="text-xs text-slate-400">(tùy chọn)</span>
+            </label>
+            <input
+              type="text"
+              value={exampleMeaning}
+              onChange={(e) => setExampleMeaning(e.target.value)}
+              placeholder="Ví dụ: Tôi thích học tiếng Trung."
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2 text-sm outline-none transition focus:border-sky-400 focus:bg-white"
+            />
+          </div>
         </div>
 
         <div className="flex justify-end gap-2 pt-2">

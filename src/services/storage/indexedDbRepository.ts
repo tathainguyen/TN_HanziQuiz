@@ -35,12 +35,14 @@ class IndexedDbVocabRepository implements IVocabRepository {
 
   private async runSeedOnce(): Promise<void> {
     if (localStorage.getItem(SEED_FLAG_KEY) === '1') {
+      await this.backfillStarterExampleMeanings();
       return;
     }
 
     const existingCount = await db.decks.count();
     if (existingCount > 0) {
       localStorage.setItem(SEED_FLAG_KEY, '1');
+      await this.backfillStarterExampleMeanings();
       return;
     }
 
@@ -66,6 +68,7 @@ class IndexedDbVocabRepository implements IVocabRepository {
       meta: {
         sinoVietnamese: item.sinoVietnamese,
         example: item.example,
+        exampleMeaning: item.exampleMeaning,
         tags: ['HSK1'],
       },
       progress: createDefaultProgress(),
@@ -80,6 +83,33 @@ class IndexedDbVocabRepository implements IVocabRepository {
     });
 
     localStorage.setItem(SEED_FLAG_KEY, '1');
+  }
+
+  /**
+   * Bổ sung nghĩa tiếng Việt cho câu ví dụ của 20 từ mẫu HSK 1 trên dữ liệu cũ (không đụng tiến độ học).
+   */
+  private async backfillStarterExampleMeanings(): Promise<void> {
+    const meaningByExample = new Map<string, string>();
+    for (const seed of HSK1_STARTER_DECK.items) {
+      if (seed.example && seed.exampleMeaning) {
+        meaningByExample.set(seed.example, seed.exampleMeaning);
+      }
+    }
+
+    const existing = await db.vocabs.toArray();
+    for (const item of existing) {
+      if (item.meta?.example && !item.meta.exampleMeaning) {
+        const matchedMeaning = meaningByExample.get(item.meta.example);
+        if (matchedMeaning) {
+          await db.vocabs.update(item.id, {
+            meta: {
+              ...item.meta,
+              exampleMeaning: matchedMeaning,
+            },
+          });
+        }
+      }
+    }
   }
 
   async getDecks(): Promise<Deck[]> {
@@ -173,6 +203,8 @@ class IndexedDbVocabRepository implements IVocabRepository {
       meta: {
         sinoVietnamese: input.sinoVietnamese?.trim() || undefined,
         example: input.example?.trim() || undefined,
+        examplePinyin: input.examplePinyin?.trim() || undefined,
+        exampleMeaning: input.exampleMeaning?.trim() || undefined,
         notes: input.notes?.trim() || undefined,
         tags: input.tags ?? [],
       },
@@ -206,6 +238,8 @@ class IndexedDbVocabRepository implements IVocabRepository {
         meta: {
           sinoVietnamese: input.sinoVietnamese?.trim() || undefined,
           example: input.example?.trim() || undefined,
+          examplePinyin: input.examplePinyin?.trim() || undefined,
+          exampleMeaning: input.exampleMeaning?.trim() || undefined,
           notes: input.notes?.trim() || undefined,
           tags: input.tags ?? [],
         },
@@ -248,6 +282,12 @@ class IndexedDbVocabRepository implements IVocabRepository {
           ? { sinoVietnamese: patch.sinoVietnamese.trim() || undefined }
           : {}),
         ...(patch.example !== undefined ? { example: patch.example.trim() || undefined } : {}),
+        ...(patch.examplePinyin !== undefined
+          ? { examplePinyin: patch.examplePinyin.trim() || undefined }
+          : {}),
+        ...(patch.exampleMeaning !== undefined
+          ? { exampleMeaning: patch.exampleMeaning.trim() || undefined }
+          : {}),
         ...(patch.notes !== undefined ? { notes: patch.notes.trim() || undefined } : {}),
         ...(patch.tags !== undefined ? { tags: patch.tags } : {}),
       },
