@@ -3,6 +3,7 @@ import {
   DECK_COLORS,
   SCHEMA_VERSION,
   createDefaultProgress,
+  getVocabDeckIds,
   type AppBackupPayload,
   type CreateDeckInput,
   type CreateVocabInput,
@@ -14,6 +15,13 @@ import { HSK1_STARTER_DECK } from '../seed/starterData';
 import { db } from './db';
 
 const SEED_FLAG_KEY = 'tn_hanziquiz_seeded_v1';
+
+function normalizeDeckIds(input: Pick<CreateVocabInput, 'deckId' | 'deckIds'>): string[] {
+  if (Array.isArray(input.deckIds)) {
+    return Array.from(new Set(input.deckIds.filter(Boolean)));
+  }
+  return input.deckId ? [input.deckId] : [];
+}
 
 class IndexedDbVocabRepository implements IVocabRepository {
   private seedPromise: Promise<void> | null = null;
@@ -51,6 +59,7 @@ class IndexedDbVocabRepository implements IVocabRepository {
     const items: VocabItem[] = HSK1_STARTER_DECK.items.map((item, idx) => ({
       id: `starter-word-hsk1-${idx + 1}`,
       deckId,
+      deckIds: [deckId],
       hanzi: item.hanzi,
       pinyin: item.pinyin,
       meaning: item.meaning,
@@ -108,22 +117,42 @@ class IndexedDbVocabRepository implements IVocabRepository {
     });
   }
 
+  /**
+   * Xóa bộ từ nhưng GIỮ LẠI toàn bộ từ vựng trong Kho từ vựng (chỉ gỡ liên kết với bộ bị xóa).
+   */
   async deleteDeck(id: string): Promise<void> {
+    const now = Date.now();
     await db.transaction('rw', db.decks, db.vocabs, async () => {
-      await db.vocabs.where('deckId').equals(id).delete();
+      const all = await db.vocabs.toArray();
+      for (const item of all) {
+        const ids = getVocabDeckIds(item);
+        if (ids.includes(id)) {
+          const remaining = ids.filter((dId) => dId !== id);
+          await db.vocabs.update(item.id, {
+            deckIds: remaining,
+            deckId: remaining[0] ?? '',
+            updatedAt: now,
+          });
+        }
+      }
       await db.decks.delete(id);
     });
   }
 
   async getVocabsByDeck(deckId: string): Promise<VocabItem[]> {
-    const rows = await db.vocabs.where('deckId').equals(deckId).sortBy('createdAt');
-    return rows.filter((v) => !v.deletedAt);
+    const rows = await db.vocabs.toArray();
+    return rows
+      .filter((v) => !v.deletedAt && getVocabDeckIds(v).includes(deckId))
+      .sort((a, b) => a.createdAt - b.createdAt);
   }
 
   async getVocabsByDecks(deckIds: string[]): Promise<VocabItem[]> {
     if (deckIds.length === 0) return [];
-    const rows = await db.vocabs.where('deckId').anyOf(deckIds).toArray();
-    return rows.filter((v) => !v.deletedAt).sort((a, b) => a.createdAt - b.createdAt);
+    const targetSet = new Set(deckIds);
+    const rows = await db.vocabs.toArray();
+    return rows
+      .filter((v) => !v.deletedAt && getVocabDeckIds(v).some((id) => targetSet.has(id)))
+      .sort((a, b) => a.createdAt - b.createdAt);
   }
 
   async getAllVocabs(): Promise<VocabItem[]> {
@@ -133,9 +162,11 @@ class IndexedDbVocabRepository implements IVocabRepository {
 
   async createVocab(input: CreateVocabInput): Promise<VocabItem> {
     const now = Date.now();
+    const deckIds = normalizeDeckIds(input);
     const item: VocabItem = {
       id: createId(),
-      deckId: input.deckId,
+      deckId: deckIds[0] ?? '',
+      deckIds,
       hanzi: input.hanzi.trim(),
       pinyin: input.pinyin.trim(),
       meaning: input.meaning.trim(),
@@ -151,35 +182,43 @@ class IndexedDbVocabRepository implements IVocabRepository {
       deletedAt: null,
     };
     await db.vocabs.add(item);
-    await db.decks.update(input.deckId, { updatedAt: now });
+    for (const dId of deckIds) {
+      await db.decks.update(dId, { updatedAt: now });
+    }
     return item;
   }
 
   async bulkCreateVocabs(inputs: CreateVocabInput[]): Promise<VocabItem[]> {
     if (inputs.length === 0) return [];
     const baseTime = Date.now();
-    const items: VocabItem[] = inputs.map((input, idx) => ({
-      id: createId(),
-      deckId: input.deckId,
-      hanzi: input.hanzi.trim(),
-      pinyin: input.pinyin.trim(),
-      meaning: input.meaning.trim(),
-      meta: {
-        sinoVietnamese: input.sinoVietnamese?.trim() || undefined,
-        example: input.example?.trim() || undefined,
-        notes: input.notes?.trim() || undefined,
-        tags: input.tags ?? [],
-      },
-      progress: createDefaultProgress(),
-      createdAt: baseTime + idx,
-      updatedAt: baseTime + idx,
-      deletedAt: null,
-    }));
+    const touchedDecks = new Set<string>();
+
+    const items: VocabItem[] = inputs.map((input, idx) => {
+      const deckIds = normalizeDeckIds(input);
+      deckIds.forEach((dId) => touchedDecks.add(dId));
+      return {
+        id: createId(),
+        deckId: deckIds[0] ?? '',
+        deckIds,
+        hanzi: input.hanzi.trim(),
+        pinyin: input.pinyin.trim(),
+        meaning: input.meaning.trim(),
+        meta: {
+          sinoVietnamese: input.sinoVietnamese?.trim() || undefined,
+          example: input.example?.trim() || undefined,
+          notes: input.notes?.trim() || undefined,
+          tags: input.tags ?? [],
+        },
+        progress: createDefaultProgress(),
+        createdAt: baseTime + idx,
+        updatedAt: baseTime + idx,
+        deletedAt: null,
+      };
+    });
 
     await db.transaction('rw', db.decks, db.vocabs, async () => {
       await db.vocabs.bulkAdd(items);
-      const uniqueDeckIds = Array.from(new Set(inputs.map((i) => i.deckId)));
-      for (const deckId of uniqueDeckIds) {
+      for (const deckId of touchedDecks) {
         await db.decks.update(deckId, { updatedAt: baseTime });
       }
     });
@@ -187,12 +226,19 @@ class IndexedDbVocabRepository implements IVocabRepository {
     return items;
   }
 
-  async updateVocab(id: string, patch: Partial<Omit<CreateVocabInput, 'deckId'>>): Promise<void> {
+  async updateVocab(id: string, patch: Partial<CreateVocabInput>): Promise<void> {
     const existing = await db.vocabs.get(id);
     if (!existing) return;
 
     const now = Date.now();
+    const nextDeckIds =
+      patch.deckIds !== undefined || patch.deckId !== undefined
+        ? normalizeDeckIds(patch)
+        : getVocabDeckIds(existing);
+
     await db.vocabs.update(id, {
+      deckId: nextDeckIds[0] ?? '',
+      deckIds: nextDeckIds,
       hanzi: patch.hanzi !== undefined ? patch.hanzi.trim() : existing.hanzi,
       pinyin: patch.pinyin !== undefined ? patch.pinyin.trim() : existing.pinyin,
       meaning: patch.meaning !== undefined ? patch.meaning.trim() : existing.meaning,
@@ -213,6 +259,38 @@ class IndexedDbVocabRepository implements IVocabRepository {
     await db.vocabs.delete(id);
   }
 
+  async addVocabsToDeck(deckId: string, vocabIds: string[]): Promise<void> {
+    if (!deckId || vocabIds.length === 0) return;
+    const now = Date.now();
+    await db.transaction('rw', db.decks, db.vocabs, async () => {
+      for (const vocabId of vocabIds) {
+        const item = await db.vocabs.get(vocabId);
+        if (!item) continue;
+        const current = getVocabDeckIds(item);
+        if (!current.includes(deckId)) {
+          const next = [...current, deckId];
+          await db.vocabs.update(vocabId, {
+            deckIds: next,
+            deckId: next[0] ?? '',
+            updatedAt: now,
+          });
+        }
+      }
+      await db.decks.update(deckId, { updatedAt: now });
+    });
+  }
+
+  async removeVocabFromDeck(deckId: string, vocabId: string): Promise<void> {
+    const item = await db.vocabs.get(vocabId);
+    if (!item) return;
+    const next = getVocabDeckIds(item).filter((id) => id !== deckId);
+    await db.vocabs.update(vocabId, {
+      deckIds: next,
+      deckId: next[0] ?? '',
+      updatedAt: Date.now(),
+    });
+  }
+
   async recordReviewResult(vocabId: string, isCorrect: boolean): Promise<void> {
     const existing = await db.vocabs.get(vocabId);
     if (!existing) return;
@@ -221,7 +299,6 @@ class IndexedDbVocabRepository implements IVocabRepository {
     const prev = existing.progress ?? createDefaultProgress();
     const nextStreak = isCorrect ? prev.streak + 1 : 0;
     const nextEase = Math.max(1.3, prev.easeFactor + (isCorrect ? 0.1 : -0.2));
-    // Khoảng cách ôn tập SRS đơn giản (ngày) để sẵn dữ liệu cho Phase 2
     const intervalDays = isCorrect ? Math.min(60, Math.pow(2, Math.max(0, nextStreak - 1))) : 0;
 
     await db.vocabs.update(vocabId, {
@@ -256,6 +333,15 @@ class IndexedDbVocabRepository implements IVocabRepository {
       throw new Error('File sao lưu không hợp lệ.');
     }
 
+    const normalizedItems: VocabItem[] = payload.items.map((item) => {
+      const deckIds = getVocabDeckIds(item);
+      return {
+        ...item,
+        deckId: deckIds[0] ?? '',
+        deckIds,
+      };
+    });
+
     await db.transaction('rw', db.decks, db.vocabs, async () => {
       if (mode === 'replace') {
         await db.vocabs.clear();
@@ -264,14 +350,14 @@ class IndexedDbVocabRepository implements IVocabRepository {
       if (payload.decks.length > 0) {
         await db.decks.bulkPut(payload.decks);
       }
-      if (payload.items.length > 0) {
-        await db.vocabs.bulkPut(payload.items);
+      if (normalizedItems.length > 0) {
+        await db.vocabs.bulkPut(normalizedItems);
       }
     });
 
     return {
       decksCount: payload.decks.length,
-      itemsCount: payload.items.length,
+      itemsCount: normalizedItems.length,
     };
   }
 }

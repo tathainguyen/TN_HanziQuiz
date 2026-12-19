@@ -28,7 +28,10 @@ export interface VocabProgress {
 
 export interface VocabItem {
   id: string;
+  /** Trường tương thích cũ (lưu ID bộ đầu tiên hoặc chuỗi rỗng nếu chưa gắn bộ) */
   deckId: string;
+  /** Danh sách bộ từ chứa từ này (1 từ trong Kho có thể thuộc 0, 1 hoặc nhiều Bộ từ) */
+  deckIds?: string[];
   hanzi: string;
   pinyin: string;
   meaning: string;
@@ -39,6 +42,20 @@ export interface VocabItem {
   deletedAt?: number | null;
 }
 
+export function getVocabDeckIds(item: Pick<VocabItem, 'deckId' | 'deckIds'>): string[] {
+  if (Array.isArray(item.deckIds)) {
+    return item.deckIds.filter(Boolean);
+  }
+  return item.deckId ? [item.deckId] : [];
+}
+
+export function isVocabInDeck(
+  item: Pick<VocabItem, 'deckId' | 'deckIds'>,
+  deckId: string,
+): boolean {
+  return getVocabDeckIds(item).includes(deckId);
+}
+
 export interface CreateDeckInput {
   name: string;
   description?: string;
@@ -46,7 +63,8 @@ export interface CreateDeckInput {
 }
 
 export interface CreateVocabInput {
-  deckId: string;
+  deckId?: string;
+  deckIds?: string[];
   hanzi: string;
   pinyin: string;
   meaning: string;

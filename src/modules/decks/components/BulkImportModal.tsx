@@ -7,7 +7,8 @@ import { Modal } from '../../../shared/components/Modal';
 interface BulkImportModalProps {
   open: boolean;
   onClose: () => void;
-  deckId: string;
+  /** Nếu truyền deckId -> nhập vào bộ đó (đồng thời có trong Kho). Nếu để trống -> nhập thẳng vào Kho từ vựng. */
+  deckId?: string;
   onImport: (inputs: CreateVocabInput[]) => Promise<void>;
 }
 
@@ -26,9 +27,11 @@ export function BulkImportModal({ open, onClose, deckId, onImport }: BulkImportM
     if (parsedRows.length === 0) return;
     setImporting(true);
     try {
+      const deckIds = deckId ? [deckId] : [];
       await onImport(
         parsedRows.map((row) => ({
-          deckId,
+          deckId: deckIds[0] ?? '',
+          deckIds,
           hanzi: row.hanzi,
           pinyin: row.pinyin,
           meaning: row.meaning,
@@ -137,7 +140,11 @@ export function BulkImportModal({ open, onClose, deckId, onImport }: BulkImportM
             disabled={importing || parsedRows.length === 0}
             className="rounded-xl bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-700 disabled:opacity-50"
           >
-            {importing ? 'Đang nhập...' : `Nhập ${parsedRows.length} từ vào bộ`}
+            {importing
+              ? 'Đang nhập...'
+              : deckId
+                ? `Nhập ${parsedRows.length} từ vào bộ`
+                : `Nhập ${parsedRows.length} từ vào Kho`}
           </button>
         </div>
       </div>

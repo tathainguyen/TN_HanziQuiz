@@ -23,7 +23,7 @@ import {
   type QuizQuestion,
   type QuizSessionResult,
 } from '../../core/models/quiz';
-import type { VocabItem } from '../../core/models/vocab';
+import { getVocabDeckIds, type VocabItem } from '../../core/models/vocab';
 import { db } from '../../services/storage/db';
 import { vocabRepository } from '../../services/storage/indexedDbRepository';
 import { SpeakButton } from '../../shared/components/SpeakButton';
@@ -100,6 +100,7 @@ export function QuizView({
   }, []);
 
   const [phase, setPhase] = useState<QuizPhase>('setup');
+  const [useWholeLibrary, setUseWholeLibrary] = useState(false);
   const [selectedDeckIds, setSelectedDeckIds] = useState<string[]>([]);
   const [mode, setMode] = useState<QuizDirectionMode>('hanzi_to_pinyin_meaning');
   const [shuffleQuestions, setShuffleQuestions] = useState(true);
@@ -118,6 +119,7 @@ export function QuizView({
   useEffect(() => {
     if (!decks || decks.length === 0) return;
     if (initialDeckId) {
+      setUseWholeLibrary(false);
       setSelectedDeckIds([initialDeckId]);
       setPhase('setup');
       onClearInitialDeck?.();
@@ -132,18 +134,23 @@ export function QuizView({
   const deckCountMap = useMemo(() => {
     const map = new Map<string, number>();
     for (const v of allVocabs ?? []) {
-      map.set(v.deckId, (map.get(v.deckId) ?? 0) + 1);
+      for (const dId of getVocabDeckIds(v)) {
+        map.set(dId, (map.get(dId) ?? 0) + 1);
+      }
     }
     return map;
   }, [allVocabs]);
 
   const selectedPoolVocabs = useMemo(() => {
-    if (!allVocabs || selectedDeckIds.length === 0) return [];
+    if (!allVocabs) return [];
+    if (useWholeLibrary) return allVocabs;
+    if (selectedDeckIds.length === 0) return [];
     const idSet = new Set(selectedDeckIds);
-    return allVocabs.filter((v) => idSet.has(v.deckId));
-  }, [allVocabs, selectedDeckIds]);
+    return allVocabs.filter((v) => getVocabDeckIds(v).some((id) => idSet.has(id)));
+  }, [allVocabs, selectedDeckIds, useWholeLibrary]);
 
   const toggleDeck = (deckId: string) => {
+    setUseWholeLibrary(false);
     setSelectedDeckIds((prev) =>
       prev.includes(deckId) ? prev.filter((id) => id !== deckId) : [...prev, deckId],
     );
@@ -285,26 +292,39 @@ export function QuizView({
           </p>
         </div>
 
-        {/* Bước 1: Chọn bộ từ */}
+        {/* Bước 1: Chọn nguồn từ vựng (Kho hoặc Bộ từ) */}
         <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900">1. Chọn bộ từ vựng</h2>
-            <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-700">
-              Đã chọn: {selectedPoolVocabs.length} từ
-            </span>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-slate-900">1. Chọn nguồn từ vựng</h2>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setUseWholeLibrary((v) => !v)}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  useWholeLibrary
+                    ? 'bg-sky-600 text-white'
+                    : 'border border-slate-200 bg-slate-50 text-slate-600 hover:border-sky-200 hover:text-sky-700'
+                }`}
+              >
+                Toàn bộ Kho ({allVocabs?.length ?? 0} từ)
+              </button>
+              <span className="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700">
+                Đã chọn: {selectedPoolVocabs.length} từ
+              </span>
+            </div>
           </div>
 
           {decks === undefined ? (
             <p className="text-sm text-slate-400">Đang tải danh sách bộ từ...</p>
           ) : decks.length === 0 ? (
             <p className="text-sm text-slate-500">
-              Chưa có bộ từ nào. Hãy sang mục "Bộ từ" để tạo bộ từ mới trước nhé.
+              Chưa có bộ từ nào. Bạn có thể chọn "Toàn bộ Kho" ở trên hoặc sang mục "Bộ từ" để tạo mới.
             </p>
           ) : (
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {decks.map((deck) => {
                 const count = deckCountMap.get(deck.id) ?? 0;
-                const active = selectedDeckIds.includes(deck.id);
+                const active = !useWholeLibrary && selectedDeckIds.includes(deck.id);
                 return (
                   <button
                     key={deck.id}

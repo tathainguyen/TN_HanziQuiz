@@ -14,7 +14,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { extractHanziChars } from '../../core/utils/chinese';
+import { autoGeneratePinyin, extractHanziChars } from '../../core/utils/chinese';
 import { SpeakButton } from '../../shared/components/SpeakButton';
 
 interface HanziWriterPanelProps {
@@ -55,6 +55,7 @@ export function HanziWriterPanel({
   compact = false,
 }: HanziWriterPanelProps) {
   const chars = useMemo(() => extractHanziChars(text), [text]);
+  const charPinyins = useMemo(() => chars.map((ch) => autoGeneratePinyin(ch)), [chars]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [mode, setMode] = useState<WriterMode>('watch');
   const [speed, setSpeed] = useState<number>(1);
@@ -79,7 +80,8 @@ export function HanziWriterPanel({
   const autoLoopRef = useRef<boolean>(autoLoop);
   const isPausedRef = useRef<boolean>(false);
   const waitingNextLoopRef = useRef<boolean>(false);
-  const mountedRunIdRef = useRef<number>(0);
+  // Mỗi lần khởi chạy animation mới tăng token để hủy sạch mọi callback onComplete cũ
+  const animTokenRef = useRef<number>(0);
 
   useEffect(() => {
     autoLoopRef.current = autoLoop;
@@ -97,7 +99,9 @@ export function HanziWriterPanel({
     setActiveIndex(0);
   }, [text]);
 
-  const activeChar = chars[activeIndex] ?? '';
+  const safeActiveIndex = activeIndex < chars.length ? activeIndex : 0;
+  const activeChar = chars[safeActiveIndex] ?? '';
+  const activeCharPinyin = charPinyins[safeActiveIndex] ?? '';
   const canvasSize = compact ? 220 : 260;
 
   useEffect(() => {
@@ -134,28 +138,30 @@ export function HanziWriterPanel({
     };
   }, [activeChar]);
 
-  const startContinuousAnimation = useCallback(
-    (writer: HanziWriter, totalStrokesCount: number, runId: number) => {
+  const startAnimationCycle = useCallback(
+    (writer: HanziWriter, totalStrokesCount: number) => {
       clearLoopTimer();
+      const myToken = ++animTokenRef.current;
       isPausedRef.current = false;
       setIsPlaying(true);
       setStepIndex(0);
 
-      const runOnce = () => {
-        if (mountedRunIdRef.current !== runId || isPausedRef.current) return;
+      const playFullCharacter = () => {
+        if (animTokenRef.current !== myToken || isPausedRef.current) return;
         writer.animateCharacter({
           onComplete: () => {
-            if (mountedRunIdRef.current !== runId) return;
+            // Bỏ qua nếu đã có lần phát mới hoặc người dùng vừa chuyển chữ/dừng
+            if (animTokenRef.current !== myToken) return;
             setStepIndex(totalStrokesCount);
 
             if (autoLoopRef.current && !isPausedRef.current) {
               waitingNextLoopRef.current = true;
               loopTimerRef.current = window.setTimeout(() => {
                 waitingNextLoopRef.current = false;
-                if (mountedRunIdRef.current !== runId || isPausedRef.current) return;
+                if (animTokenRef.current !== myToken || isPausedRef.current) return;
                 if (autoLoopRef.current) {
                   setStepIndex(0);
-                  runOnce();
+                  playFullCharacter();
                 } else {
                   setIsPlaying(false);
                 }
@@ -167,19 +173,19 @@ export function HanziWriterPanel({
         });
       };
 
-      runOnce();
+      playFullCharacter();
     },
     [clearLoopTimer],
   );
 
+  // Chỉ khởi tạo HanziWriter và phát đúng 1 chu kỳ duy nhất (không còn effect trùng gây lặp nét 1)
   useEffect(() => {
     const el = containerRef.current;
     if (!el || !activeChar || !charData) return;
 
-    const runId = ++mountedRunIdRef.current;
+    animTokenRef.current += 1;
     clearLoopTimer();
     el.innerHTML = '';
-    setIsPlaying(false);
     setPracticeCompleted(false);
     setPracticeMistakes(0);
     setPracticeStrokeNum(0);
@@ -206,8 +212,9 @@ export function HanziWriterPanel({
     writerRef.current = writer;
 
     if (mode === 'watch') {
-      startContinuousAnimation(writer, charData.strokes.length, runId);
+      startAnimationCycle(writer, charData.strokes.length);
     } else {
+      setIsPlaying(false);
       writer.quiz({
         onMistake: () => {
           setPracticeMistakes((m) => m + 1);
@@ -224,7 +231,7 @@ export function HanziWriterPanel({
     }
 
     return () => {
-      mountedRunIdRef.current += 1;
+      animTokenRef.current += 1;
       clearLoopTimer();
       try {
         writer.cancelQuiz();
@@ -243,22 +250,8 @@ export function HanziWriterPanel({
     highlightRadical,
     canvasSize,
     clearLoopTimer,
-    startContinuousAnimation,
+    startAnimationCycle,
   ]);
-
-  // Nếu người dùng bật lại autoLoop khi animation đang dừng sau khi viết xong -> tự viết tiếp ngay
-  useEffect(() => {
-    if (
-      mode === 'watch' &&
-      autoLoop &&
-      !isPlaying &&
-      !isPausedRef.current &&
-      writerRef.current &&
-      charData
-    ) {
-      startContinuousAnimation(writerRef.current, charData.strokes.length, mountedRunIdRef.current);
-    }
-  }, [autoLoop, mode, isPlaying, charData, startContinuousAnimation]);
 
   const totalStrokes = charData?.strokes.length ?? 0;
 
@@ -266,8 +259,27 @@ export function HanziWriterPanel({
     const writer = writerRef.current;
     if (!writer || !charData) return;
     setMode('watch');
-    const runId = ++mountedRunIdRef.current;
-    startContinuousAnimation(writer, charData.strokes.length, runId);
+    startAnimationCycle(writer, charData.strokes.length);
+  };
+
+  const handleToggleAutoLoop = () => {
+    const next = !autoLoop;
+    setAutoLoop(next);
+    autoLoopRef.current = next;
+
+    if (!next) {
+      // Nếu đang chờ sang vòng lặp mới thì hủy hẹn giờ
+      if (waitingNextLoopRef.current) {
+        clearLoopTimer();
+        setIsPlaying(false);
+      }
+      return;
+    }
+
+    // Khi vừa bật lại lặp liên tục mà chữ đang đứng yên -> tự chạy lại ngay
+    if (mode === 'watch' && !isPlaying && writerRef.current && charData) {
+      startAnimationCycle(writerRef.current, charData.strokes.length);
+    }
   };
 
   const handleTogglePause = () => {
@@ -281,8 +293,7 @@ export function HanziWriterPanel({
     } else {
       isPausedRef.current = false;
       if (waitingNextLoopRef.current || stepIndex >= totalStrokes) {
-        const runId = ++mountedRunIdRef.current;
-        startContinuousAnimation(writer, charData.strokes.length, runId);
+        startAnimationCycle(writer, charData.strokes.length);
       } else {
         setIsPlaying(true);
         writer.resumeAnimation();
@@ -295,7 +306,7 @@ export function HanziWriterPanel({
     if (!writer || !charData) return;
     isPausedRef.current = true;
     clearLoopTimer();
-    mountedRunIdRef.current += 1;
+    animTokenRef.current += 1;
     setIsPlaying(false);
 
     if (stepIndex >= totalStrokes) {
@@ -317,7 +328,7 @@ export function HanziWriterPanel({
     if (!writer) return;
     isPausedRef.current = true;
     clearLoopTimer();
-    mountedRunIdRef.current += 1;
+    animTokenRef.current += 1;
     setIsPlaying(false);
     setStepIndex(0);
     if (mode === 'watch') {
@@ -348,32 +359,54 @@ export function HanziWriterPanel({
 
   return (
     <div className="space-y-4">
-      {/* Header từ vựng + Chọn từng chữ đơn trong từ ghép (giống Hanzii) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-hanzi text-2xl font-bold text-slate-900">{text}</span>
-            {pinyin && <span className="text-sm font-semibold text-sky-700">{pinyin}</span>}
-            <SpeakButton text={text} showRateControl />
+      {/* Header từ vựng + Nút nghe từng chữ / cả từ + Chọn chữ đơn trong từ ghép */}
+      <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex flex-wrap items-baseline gap-2">
+              <span className="font-hanzi text-2xl font-bold text-slate-900">{text}</span>
+              {pinyin && <span className="text-sm font-semibold text-sky-700">{pinyin}</span>}
+            </div>
+            {meaning && <p className="mt-0.5 text-sm text-slate-600">{meaning}</p>}
           </div>
-          {meaning && <p className="mt-0.5 text-sm text-slate-600">{meaning}</p>}
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {chars.map((ch, idx) => (
+              <button
+                key={`${ch}-${idx}`}
+                type="button"
+                onClick={() => setActiveIndex(idx)}
+                className={`flex min-w-[46px] flex-col items-center justify-center rounded-xl border px-2 py-1 transition ${
+                  idx === safeActiveIndex
+                    ? 'border-sky-600 bg-sky-600 text-white shadow-sm'
+                    : 'border-slate-200 bg-white text-slate-800 hover:border-sky-300 hover:bg-sky-50'
+                }`}
+              >
+                <span className="font-hanzi text-lg leading-tight font-bold">{ch}</span>
+                {charPinyins[idx] && (
+                  <span
+                    className={`text-[10px] leading-tight font-medium ${
+                      idx === safeActiveIndex ? 'text-sky-100' : 'text-slate-400'
+                    }`}
+                  >
+                    {charPinyins[idx]}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {chars.map((ch, idx) => (
-            <button
-              key={`${ch}-${idx}`}
-              type="button"
-              onClick={() => setActiveIndex(idx)}
-              className={`font-hanzi flex h-11 w-11 items-center justify-center rounded-xl border text-xl font-bold transition ${
-                idx === activeIndex
-                  ? 'border-sky-600 bg-sky-600 text-white shadow-sm'
-                  : 'border-slate-200 bg-white text-slate-800 hover:border-sky-300 hover:bg-sky-50'
-              }`}
-            >
-              {ch}
-            </button>
-          ))}
+        {/* Thanh phát âm tách bạch: Nghe riêng chữ đang chọn vs Nghe cả từ */}
+        <div className="flex flex-wrap items-center gap-2 border-t border-slate-200/70 pt-2.5">
+          <SpeakButton
+            text={activeChar}
+            label={`Nghe chữ "${activeChar}"${activeCharPinyin ? ` (${activeCharPinyin})` : ''}`}
+            showRateControl={chars.length === 1}
+          />
+          {chars.length > 1 && (
+            <SpeakButton text={text} label={`Nghe cả từ "${text}"`} showRateControl />
+          )}
         </div>
       </div>
 
@@ -470,7 +503,7 @@ export function HanziWriterPanel({
 
               <button
                 type="button"
-                onClick={() => setAutoLoop((v) => !v)}
+                onClick={handleToggleAutoLoop}
                 className={`inline-flex items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
                   autoLoop
                     ? 'border-sky-200 bg-sky-50 text-sky-700'
@@ -544,13 +577,13 @@ export function HanziWriterPanel({
                   <p className="mt-1 text-xs text-emerald-700">
                     Số lần vẽ sai nét: {practiceMistakes}.
                   </p>
-                  {activeIndex < chars.length - 1 && (
+                  {safeActiveIndex < chars.length - 1 && (
                     <button
                       type="button"
-                      onClick={() => setActiveIndex(activeIndex + 1)}
+                      onClick={() => setActiveIndex(safeActiveIndex + 1)}
                       className="mt-2.5 w-full rounded-lg bg-emerald-600 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700"
                     >
-                      Tập viết chữ tiếp theo: {chars[activeIndex + 1]} →
+                      Tập viết chữ tiếp theo: {chars[safeActiveIndex + 1]} →
                     </button>
                   )}
                 </div>

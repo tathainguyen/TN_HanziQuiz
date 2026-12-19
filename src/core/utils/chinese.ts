@@ -12,6 +12,50 @@ export function extractHanziChars(text: string): string[] {
 }
 
 /**
+ * Chuẩn hóa chuỗi để tìm kiếm không phân biệt dấu (hỗ trợ cả tiếng Việt lẫn Pinyin).
+ * Ví dụ: "học tập" -> "hoc tap", "nǐ hǎo" -> "ni hao", "đồng ý" -> "dong y"
+ */
+export function normalizeSearchText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/đ/g, 'd')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Kiểm tra từ vựng có khớp từ khóa tìm kiếm (Hán tự, Pinyin có/không dấu/không cách, Nghĩa Việt có/không dấu, Hán Việt).
+ */
+export function matchesVocabQuery(
+  vocab: { hanzi: string; pinyin: string; meaning: string; sinoVietnamese?: string },
+  rawQuery: string,
+): boolean {
+  const trimmed = rawQuery.trim();
+  if (!trimmed) return true;
+
+  const lower = trimmed.toLowerCase();
+  if (vocab.hanzi.includes(trimmed)) return true;
+
+  const normQuery = normalizeSearchText(trimmed);
+  const compactQuery = normQuery.replace(/\s+/g, '');
+
+  const fields = [vocab.pinyin, vocab.meaning, vocab.sinoVietnamese ?? ''];
+  for (const field of fields) {
+    if (!field) continue;
+    if (field.toLowerCase().includes(lower)) return true;
+    const normField = normalizeSearchText(field);
+    if (normField.includes(normQuery)) return true;
+    if (compactQuery.length >= 2 && normField.replace(/\s+/g, '').includes(compactQuery)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
  * Tự động sinh Pinyin có dấu từ chữ Hán nhờ thư viện pinyin-pro.
  */
 export function autoGeneratePinyin(hanzi: string): string {
@@ -46,7 +90,6 @@ export function convertNumberedPinyin(input: string): string {
     const lower = syllable.toLowerCase();
     let targetIndex = -1;
 
-    // Quy tắc đánh dấu thanh điệu chuẩn Pinyin: a/e luôn ưu tiên -> ou đánh ở o -> nguyên âm cuối
     if (lower.includes('a')) {
       targetIndex = lower.indexOf('a');
     } else if (lower.includes('e')) {
@@ -82,8 +125,6 @@ export interface ParsedBulkRow {
 
 /**
  * Phân tích dữ liệu dán hàng loạt (Excel / Google Sheets / Notepad).
- * Hỗ trợ dấu phân tách: Tab (\t), dấu gạch đứng (|), chấm phẩy (;), hoặc dấu phẩy (,).
- * Hỗ trợ cả 2 cột (Chữ Hán | Nghĩa -> tự điền Pinyin) và 3-4 cột (Chữ Hán | Pinyin | Nghĩa | Hán Việt).
  */
 export function parseBulkVocabText(rawText: string): ParsedBulkRow[] {
   const lines = rawText
@@ -110,7 +151,6 @@ export function parseBulkVocabText(rawText: string): ParsedBulkRow[] {
     const cleaned = parts.map((p) => p.trim()).filter(Boolean);
     if (cleaned.length < 2) continue;
 
-    // Bỏ qua dòng tiêu đề nếu người dùng copy cả header từ Excel
     const firstLower = cleaned[0].toLowerCase();
     if (['hanzi', 'chữ hán', 'từ hán', 'chinese', 'word'].includes(firstLower)) {
       continue;
@@ -122,7 +162,6 @@ export function parseBulkVocabText(rawText: string): ParsedBulkRow[] {
     let sinoVietnamese: string | undefined;
 
     if (cleaned.length === 2) {
-      // Định dạng 2 cột: Chữ Hán | Nghĩa -> tự động sinh Pinyin
       pinyinText = autoGeneratePinyin(hanzi);
       meaning = cleaned[1];
     } else {

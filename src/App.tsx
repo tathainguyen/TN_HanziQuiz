@@ -1,19 +1,26 @@
-import { BookOpen, GraduationCap, PenTool, Settings } from 'lucide-react';
+import { BookMarked, GraduationCap, Layers, PenTool, Settings } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { DecksView } from './modules/decks/DecksView';
 import { HanziWriterModal } from './modules/hanzi-writer/HanziWriterModal';
 import { WritingLabView } from './modules/hanzi-writer/WritingLabView';
+import { LibraryView } from './modules/library/LibraryView';
 import { QuizView } from './modules/quiz/QuizView';
 import { SettingsView } from './modules/settings/SettingsView';
 import { vocabRepository } from './services/storage/indexedDbRepository';
 
-type NavTab = 'decks' | 'quiz' | 'writing' | 'settings';
+type NavTab = 'library' | 'decks' | 'quiz' | 'writing' | 'settings';
 
-const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: typeof BookOpen }> = [
-  { id: 'decks', label: 'Bộ từ', icon: BookOpen },
-  { id: 'quiz', label: 'Trắc nghiệm', icon: GraduationCap },
-  { id: 'writing', label: 'Tập viết', icon: PenTool },
-  { id: 'settings', label: 'Dữ liệu', icon: Settings },
+const NAV_ITEMS: Array<{
+  id: NavTab;
+  label: string;
+  mobileLabel: string;
+  icon: typeof BookMarked;
+}> = [
+  { id: 'library', label: 'Kho từ vựng', mobileLabel: 'Kho từ', icon: BookMarked },
+  { id: 'decks', label: 'Bộ từ', mobileLabel: 'Bộ từ', icon: Layers },
+  { id: 'quiz', label: 'Trắc nghiệm', mobileLabel: 'Trắc nghiệm', icon: GraduationCap },
+  { id: 'writing', label: 'Tập viết', mobileLabel: 'Tập viết', icon: PenTool },
+  { id: 'settings', label: 'Cài đặt', mobileLabel: 'Cài đặt', icon: Settings },
 ];
 
 export function App() {
@@ -78,9 +85,9 @@ export function App() {
 
         <div className="border-t border-slate-100 p-4">
           <div className="rounded-xl border border-sky-100 bg-sky-50/60 p-3 text-xs text-slate-600">
-            <p className="font-semibold text-sky-900">100% Local-First</p>
+            <p className="font-semibold text-sky-900">Lưu cục bộ (Local-First)</p>
             <p className="mt-0.5 leading-relaxed text-slate-500">
-              Không cần server ngoài. Chuyển máy giữa PC & Mobile bằng file JSON.
+              Không cần server ngoài. Chuyển dữ liệu PC ↔ Điện thoại bằng file JSON.
             </p>
           </div>
         </div>
@@ -97,7 +104,7 @@ export function App() {
           </span>
         </div>
         <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700">
-          PC & Mobile
+          v1.1
         </span>
       </header>
 
@@ -110,6 +117,9 @@ export function App() {
             </div>
           ) : (
             <>
+              {activeTab === 'library' && (
+                <LibraryView onInspectHanzi={(word) => setInspectWord(word)} />
+              )}
               {activeTab === 'decks' && (
                 <DecksView
                   onStartQuizForDeck={handleStartQuizForDeck}
@@ -131,8 +141,8 @@ export function App() {
       </main>
 
       {/* Bottom Navigation cố định cho Mobile (< md) */}
-      <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-2 pt-1.5 backdrop-blur-md md:hidden">
-        <div className="grid grid-cols-4 gap-1">
+      <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-1.5 pt-1.5 backdrop-blur-md md:hidden">
+        <div className="grid grid-cols-5 gap-0.5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -141,12 +151,12 @@ export function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-semibold transition ${
+                className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-semibold transition ${
                   active ? 'text-sky-600' : 'text-slate-500'
                 }`}
               >
                 <Icon className="h-5 w-5" />
-                <span>{item.label}</span>
+                <span className="truncate">{item.mobileLabel}</span>
               </button>
             );
           })}

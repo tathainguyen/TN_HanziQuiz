@@ -1,8 +1,10 @@
 import {
   ArrowLeft,
+  BookMarked,
   BookOpen,
   Edit3,
   FileSpreadsheet,
+  FolderMinus,
   PenTool,
   Play,
   Plus,
@@ -12,13 +14,20 @@ import {
 } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'react';
-import type { Deck, VocabItem } from '../../core/models/vocab';
+import {
+  getVocabDeckIds,
+  isVocabInDeck,
+  type Deck,
+  type VocabItem,
+} from '../../core/models/vocab';
+import { matchesVocabQuery } from '../../core/utils/chinese';
 import { SPEECH_RATE_PRESETS, useSpeechRate } from '../../services/audio/webSpeechAudio';
 import { db } from '../../services/storage/db';
 import { vocabRepository } from '../../services/storage/indexedDbRepository';
 import { SpeakButton } from '../../shared/components/SpeakButton';
 import { BulkImportModal } from './components/BulkImportModal';
-import { DeckModal } from './components/DeckModal';
+import { DeckModal, type PostCreateDeckAction } from './components/DeckModal';
+import { PickFromLibraryModal } from './components/PickFromLibraryModal';
 import { VocabFormModal } from './components/VocabFormModal';
 
 interface DecksViewProps {
@@ -37,6 +46,7 @@ export function DecksView({ onStartQuizForDeck, onInspectHanzi }: DecksViewProps
   const [vocabModalOpen, setVocabModalOpen] = useState(false);
   const [editingVocab, setEditingVocab] = useState<VocabItem | null>(null);
   const [bulkModalOpen, setBulkModalOpen] = useState(false);
+  const [pickModalOpen, setPickModalOpen] = useState(false);
 
   const decks = useLiveQuery(async () => {
     const list = await db.decks.orderBy('createdAt').reverse().toArray();
@@ -45,18 +55,20 @@ export function DecksView({ onStartQuizForDeck, onInspectHanzi }: DecksViewProps
 
   const allVocabs = useLiveQuery(async () => {
     const list = await db.vocabs.toArray();
-    return list.filter((v) => !v.deletedAt);
+    return list.filter((v) => !v.deletedAt).sort((a, b) => a.createdAt - b.createdAt);
   }, []);
 
   const countsByDeck = useMemo(() => {
     const map = new Map<string, { total: number; mastered: number }>();
     for (const v of allVocabs ?? []) {
-      const current = map.get(v.deckId) ?? { total: 0, mastered: 0 };
-      current.total += 1;
-      if ((v.progress?.streak ?? 0) >= 2) {
-        current.mastered += 1;
+      for (const dId of getVocabDeckIds(v)) {
+        const current = map.get(dId) ?? { total: 0, mastered: 0 };
+        current.total += 1;
+        if ((v.progress?.streak ?? 0) >= 2) {
+          current.mastered += 1;
+        }
+        map.set(dId, current);
       }
-      map.set(v.deckId, current);
     }
     return map;
   }, [allVocabs]);
@@ -68,30 +80,42 @@ export function DecksView({ onStartQuizForDeck, onInspectHanzi }: DecksViewProps
 
   const deckVocabs = useMemo(() => {
     if (!selectedDeckId || !allVocabs) return [];
-    const q = searchQuery.trim().toLowerCase();
     return allVocabs
-      .filter((v) => v.deckId === selectedDeckId)
-      .sort((a, b) => a.createdAt - b.createdAt)
-      .filter((v) => {
-        if (!q) return true;
-        return (
-          v.hanzi.toLowerCase().includes(q) ||
-          v.pinyin.toLowerCase().includes(q) ||
-          v.meaning.toLowerCase().includes(q) ||
-          (v.meta.sinoVietnamese ?? '').toLowerCase().includes(q)
-        );
-      });
+      .filter((v) => isVocabInDeck(v, selectedDeckId))
+      .filter((v) =>
+        matchesVocabQuery(
+          {
+            hanzi: v.hanzi,
+            pinyin: v.pinyin,
+            meaning: v.meaning,
+            sinoVietnamese: v.meta.sinoVietnamese,
+          },
+          searchQuery,
+        ),
+      );
   }, [allVocabs, selectedDeckId, searchQuery]);
 
   const handleDeleteDeck = async (deck: Deck) => {
-    if (!window.confirm(`Xóa bộ từ "${deck.name}" và toàn bộ từ vựng bên trong?`)) return;
+    if (
+      !window.confirm(
+        `Xóa bộ từ "${deck.name}"? (Các từ vựng bên trong vẫn được giữ lại an toàn trong Kho từ vựng)`,
+      )
+    ) {
+      return;
+    }
     await vocabRepository.deleteDeck(deck.id);
     if (selectedDeckId === deck.id) setSelectedDeckId(null);
   };
 
-  const handleDeleteVocab = async (item: VocabItem) => {
-    if (!window.confirm(`Xóa từ "${item.hanzi}" (${item.meaning})?`)) return;
-    await vocabRepository.deleteVocab(item.id);
+  const handleRemoveFromDeck = async (deckId: string, item: VocabItem) => {
+    if (
+      !window.confirm(
+        `Gỡ từ "${item.hanzi}" khỏi bộ từ này? (Từ vẫn được giữ lại trong Kho từ vựng)`,
+      )
+    ) {
+      return;
+    }
+    await vocabRepository.removeVocabFromDeck(deckId, item.id);
   };
 
   if (selectedDeck) {
@@ -138,12 +162,20 @@ export function DecksView({ onStartQuizForDeck, onInspectHanzi }: DecksViewProps
                   <p className="mt-1 text-sm text-slate-500">{selectedDeck.description}</p>
                 )}
                 <p className="mt-1.5 text-xs font-medium text-slate-400">
-                  {totalInDeck} từ vựng • Bấm biểu tượng cây bút để xem cách viết & tập viết từng nét
+                  {totalInDeck} từ vựng • Có thể chọn thêm từ Kho từ vựng hoặc nhập thủ công
                 </p>
               </div>
             </div>
 
             <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setPickModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2 text-sm font-semibold text-sky-700 transition hover:bg-sky-100"
+              >
+                <BookMarked className="h-4 w-4" />
+                Chọn từ Kho
+              </button>
               <button
                 type="button"
                 onClick={() => setBulkModalOpen(true)}
@@ -161,7 +193,7 @@ export function DecksView({ onStartQuizForDeck, onInspectHanzi }: DecksViewProps
                 className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-slate-900"
               >
                 <Plus className="h-4 w-4" />
-                Thêm từ
+                Thêm thủ công
               </button>
             </div>
           </div>
@@ -207,7 +239,7 @@ export function DecksView({ onStartQuizForDeck, onInspectHanzi }: DecksViewProps
             </p>
             <p className="mt-1 text-sm text-slate-500">
               {totalInDeck === 0
-                ? 'Bạn có thể thêm từng từ hoặc dùng "Nhập hàng loạt" để dán ngay 20 từ một lần.'
+                ? 'Bạn có thể bấm "Chọn từ Kho", "Thêm thủ công" hoặc "Nhập hàng loạt".'
                 : 'Thử nhập từ khóa khác nhé.'}
             </p>
           </div>
@@ -292,11 +324,11 @@ export function DecksView({ onStartQuizForDeck, onInspectHanzi }: DecksViewProps
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleDeleteVocab(item)}
-                          title="Xóa từ"
+                          onClick={() => handleRemoveFromDeck(selectedDeck.id, item)}
+                          title="Gỡ khỏi bộ này (vẫn giữ trong Kho từ vựng)"
                           className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <FolderMinus className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     </div>
@@ -348,6 +380,17 @@ export function DecksView({ onStartQuizForDeck, onInspectHanzi }: DecksViewProps
             await vocabRepository.bulkCreateVocabs(inputs);
           }}
         />
+
+        <PickFromLibraryModal
+          open={pickModalOpen}
+          onClose={() => setPickModalOpen(false)}
+          deckId={selectedDeck.id}
+          deckName={selectedDeck.name}
+          allVocabs={allVocabs ?? []}
+          onConfirm={async (vocabIds) => {
+            await vocabRepository.addVocabsToDeck(selectedDeck.id, vocabIds);
+          }}
+        />
       </div>
     );
   }
@@ -356,9 +399,9 @@ export function DecksView({ onStartQuizForDeck, onInspectHanzi }: DecksViewProps
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Kho từ vựng</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Bộ từ vựng</h1>
           <p className="mt-0.5 text-sm text-slate-500">
-            Quản lý các bộ từ Hán – Pinyin – Nghĩa của bạn để tạo bài trắc nghiệm và luyện viết.
+            Tổ chức từ thành từng bài học để luyện trắc nghiệm. Có thể thêm từ thủ công hoặc chọn nhanh từ Kho từ vựng.
           </p>
         </div>
 
@@ -376,12 +419,12 @@ export function DecksView({ onStartQuizForDeck, onInspectHanzi }: DecksViewProps
       </div>
 
       {!decks ? (
-        <div className="py-12 text-center text-sm text-slate-400">Đang tải bộ từ vựng...</div>
+        <div className="py-12 text-center text-sm text-slate-400">Đang tải bộ từ...</div>
       ) : decks.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
-          <p className="text-base font-semibold text-slate-800">Chưa có bộ từ vựng nào</p>
+          <p className="text-base font-semibold text-slate-800">Chưa có bộ từ nào</p>
           <p className="mt-1 text-sm text-slate-500">
-            Bấm "Tạo bộ từ mới" để thêm danh sách 20 từ của bạn và bắt đầu luyện trắc nghiệm.
+            Bấm "Tạo bộ từ mới" để chọn từ từ Kho hoặc nhập danh sách mới và bắt đầu luyện trắc nghiệm.
           </p>
         </div>
       ) : (
@@ -459,7 +502,7 @@ export function DecksView({ onStartQuizForDeck, onInspectHanzi }: DecksViewProps
                       onClick={() => setSelectedDeckId(deck.id)}
                       className="flex-1 rounded-xl border border-slate-200 bg-slate-50 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
                     >
-                      Xem & thêm từ
+                      Quản lý từ
                     </button>
                     <button
                       type="button"
@@ -482,12 +525,21 @@ export function DecksView({ onStartQuizForDeck, onInspectHanzi }: DecksViewProps
         open={deckModalOpen}
         onClose={() => setDeckModalOpen(false)}
         editingDeck={editingDeck}
-        onSubmit={async (input) => {
+        libraryWordCount={allVocabs?.length ?? 0}
+        onSubmit={async (input, nextAction: PostCreateDeckAction) => {
           if (editingDeck) {
             await vocabRepository.updateDeck(editingDeck.id, input);
           } else {
             const created = await vocabRepository.createDeck(input);
             setSelectedDeckId(created.id);
+            if (nextAction === 'pick_library') {
+              setPickModalOpen(true);
+            } else if (nextAction === 'add_manual') {
+              setEditingVocab(null);
+              setVocabModalOpen(true);
+            } else if (nextAction === 'bulk_import') {
+              setBulkModalOpen(true);
+            }
           }
         }}
       />

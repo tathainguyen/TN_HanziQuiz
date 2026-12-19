@@ -23,8 +23,10 @@ export interface IVocabRepository {
   getAllVocabs(): Promise<VocabItem[]>;
   createVocab(input: CreateVocabInput): Promise<VocabItem>;
   bulkCreateVocabs(inputs: CreateVocabInput[]): Promise<VocabItem[]>;
-  updateVocab(id: string, patch: Partial<Omit<CreateVocabInput, 'deckId'>>): Promise<void>;
+  updateVocab(id: string, patch: Partial<CreateVocabInput>): Promise<void>;
   deleteVocab(id: string): Promise<void>;
+  addVocabsToDeck(deckId: string, vocabIds: string[]): Promise<void>;
+  removeVocabFromDeck(deckId: string, vocabId: string): Promise<void>;
 
   recordReviewResult(vocabId: string, isCorrect: boolean): Promise<void>;
 

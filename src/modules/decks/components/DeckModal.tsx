@@ -1,18 +1,61 @@
+import { BookMarked, FileSpreadsheet, FolderPlus, Plus } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { DECK_COLORS, type CreateDeckInput, type Deck } from '../../../core/models/vocab';
 import { Modal } from '../../../shared/components/Modal';
+
+export type PostCreateDeckAction = 'pick_library' | 'add_manual' | 'bulk_import' | 'none';
 
 interface DeckModalProps {
   open: boolean;
   onClose: () => void;
   editingDeck?: Deck | null;
-  onSubmit: (input: CreateDeckInput) => Promise<void>;
+  libraryWordCount?: number;
+  onSubmit: (input: CreateDeckInput, nextAction: PostCreateDeckAction) => Promise<void>;
 }
 
-export function DeckModal({ open, onClose, editingDeck, onSubmit }: DeckModalProps) {
+const POST_CREATE_OPTIONS: Array<{
+  id: PostCreateDeckAction;
+  label: string;
+  desc: string;
+  icon: typeof BookMarked;
+}> = [
+  {
+    id: 'pick_library',
+    label: 'Chọn từ Kho từ vựng',
+    desc: 'Chọn nhanh các từ đã có trong Kho',
+    icon: BookMarked,
+  },
+  {
+    id: 'add_manual',
+    label: 'Thêm từ thủ công',
+    desc: 'Nhập từng từ Hán – Pinyin – Nghĩa',
+    icon: Plus,
+  },
+  {
+    id: 'bulk_import',
+    label: 'Nhập hàng loạt',
+    desc: 'Dán danh sách 20+ từ cùng lúc',
+    icon: FileSpreadsheet,
+  },
+  {
+    id: 'none',
+    label: 'Tạo bộ trống trước',
+    desc: 'Vào bộ rồi thêm từ sau',
+    icon: FolderPlus,
+  },
+];
+
+export function DeckModal({
+  open,
+  onClose,
+  editingDeck,
+  libraryWordCount = 0,
+  onSubmit,
+}: DeckModalProps) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [color, setColor] = useState<string>(DECK_COLORS[0]);
+  const [nextAction, setNextAction] = useState<PostCreateDeckAction>('pick_library');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -20,15 +63,16 @@ export function DeckModal({ open, onClose, editingDeck, onSubmit }: DeckModalPro
       setName(editingDeck?.name ?? '');
       setDescription(editingDeck?.description ?? '');
       setColor(editingDeck?.color ?? DECK_COLORS[0]);
+      setNextAction(libraryWordCount > 0 ? 'pick_library' : 'add_manual');
     }
-  }, [open, editingDeck]);
+  }, [open, editingDeck, libraryWordCount]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
     setSaving(true);
     try {
-      await onSubmit({ name, description, color });
+      await onSubmit({ name, description, color }, editingDeck ? 'none' : nextAction);
       onClose();
     } finally {
       setSaving(false);
@@ -39,7 +83,7 @@ export function DeckModal({ open, onClose, editingDeck, onSubmit }: DeckModalPro
     <Modal
       open={open}
       onClose={onClose}
-      title={editingDeck ? 'Chỉnh sửa bộ từ vựng' : 'Tạo bộ từ vựng mới'}
+      title={editingDeck ? 'Chỉnh sửa bộ từ' : 'Tạo bộ từ mới'}
       subtitle="Phân loại từ vựng theo bài học, chủ đề hoặc cấp độ HSK"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -70,7 +114,7 @@ export function DeckModal({ open, onClose, editingDeck, onSubmit }: DeckModalPro
         </div>
 
         <div>
-          <label className="mb-2 block text-sm font-semibold text-slate-700">Sắc xanh thẻ</label>
+          <label className="mb-2 block text-sm font-semibold text-slate-700">Sắc màu thẻ</label>
           <div className="flex flex-wrap gap-2.5">
             {DECK_COLORS.map((c) => (
               <button
@@ -88,6 +132,48 @@ export function DeckModal({ open, onClose, editingDeck, onSubmit }: DeckModalPro
             ))}
           </div>
         </div>
+
+        {!editingDeck && (
+          <div>
+            <label className="mb-2 block text-sm font-semibold text-slate-700">
+              Cách thêm từ vào bộ sau khi tạo
+            </label>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {POST_CREATE_OPTIONS.map((opt) => {
+                const Icon = opt.icon;
+                const active = nextAction === opt.id;
+                const disabled = opt.id === 'pick_library' && libraryWordCount === 0;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => setNextAction(opt.id)}
+                    className={`flex items-start gap-2.5 rounded-xl border p-2.5 text-left transition ${
+                      active
+                        ? 'border-sky-500 bg-sky-50/70 ring-1 ring-sky-500'
+                        : 'border-slate-200 bg-white hover:border-slate-300'
+                    } disabled:cursor-not-allowed disabled:opacity-45`}
+                  >
+                    <Icon
+                      className={`mt-0.5 h-4 w-4 shrink-0 ${
+                        active ? 'text-sky-600' : 'text-slate-400'
+                      }`}
+                    />
+                    <div>
+                      <p className="text-xs font-bold text-slate-900">{opt.label}</p>
+                      <p className="text-[11px] text-slate-500">
+                        {opt.id === 'pick_library'
+                          ? `${libraryWordCount} từ có sẵn trong Kho`
+                          : opt.desc}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <div className="flex justify-end gap-2 pt-2">
           <button

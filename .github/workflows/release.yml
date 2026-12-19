@@ -1,4 +1,4 @@
-name: Build & Release (Windows EXE & Android APK)
+name: Build & Release (Windows Portable EXE & Android APK)
 
 on:
   push:
@@ -7,16 +7,16 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tên phiên bản Release (ví dụ: v1.0.0)'
+        description: 'Tên phiên bản Release (ví dụ: v1.1.0)'
         required: true
-        default: 'v1.0.0'
+        default: 'v1.1.0'
 
 permissions:
   contents: write
 
 jobs:
   build-windows:
-    name: Build Windows (.exe)
+    name: Build Windows Portable (.exe)
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -31,15 +31,15 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build Windows Installer & Portable (.exe)
+      - name: Build Windows Portable (.exe)
         run: npm run dist:win
 
-      - name: Upload Windows artifacts
+      - name: Upload Windows Portable artifact
         uses: actions/upload-artifact@v4
         with:
           name: windows-exe
           path: |
-            release/*.exe
+            release/*-Portable.exe
           if-no-files-found: error
 
   build-android:
@@ -98,13 +98,13 @@ jobs:
     needs: [build-windows, build-android]
     runs-on: ubuntu-latest
     steps:
-      - name: Download Windows artifacts
+      - name: Download Windows artifact
         uses: actions/download-artifact@v4
         with:
           name: windows-exe
           path: release-files
 
-      - name: Download Android artifacts
+      - name: Download Android artifact
         uses: actions/download-artifact@v4
         with:
           name: android-apk
@@ -120,19 +120,18 @@ jobs:
             echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Publish Release with EXE & APK
+      - name: Publish Release with Portable EXE & Android APK
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.name }}
           name: "TN HanziQuiz ${{ steps.tag.outputs.name }}"
           generate_release_notes: true
           body: |
-            ## 📦 Tải về & Cài đặt nhanh
-            - **Windows PC (Cài đặt):** Tải file `*-Setup.exe` và chạy để cài đặt đầy đủ (có shortcut Desktop & Start Menu).
-            - **Windows PC (Chạy ngay không cần cài):** Tải file `*-Portable.exe` và mở trực tiếp.
-            - **Điện thoại Android:** Tải file `*-android.apk` về máy, bấm mở để cài đặt *(bật "Cho phép cài ứng dụng từ nguồn không xác định" nếu Android hỏi)*.
+            ## Tải về & Cài đặt
+            - **Windows PC (Portable):** Tải `*-Portable.exe` và mở chạy trực tiếp, không cần cài đặt.
+            - **Android:** Tải `*-android.apk` và mở cài đặt trực tiếp trên điện thoại.
 
-            > 💡 **Chuyển dữ liệu giữa PC và Điện thoại:** Vào tab **Dữ liệu** → **Xuất file sao lưu (.json)** trên máy cũ và **Nhập file sao lưu (.json)** trên máy mới.
+            > Chuyển dữ liệu giữa PC và điện thoại: vào tab **Cài đặt** → **Xuất file sao lưu (.json)** / **Nhập file sao lưu (.json)**.
           files: |
             release-files/*.exe
             release-files/*.apk

@@ -1,13 +1,20 @@
 import { Sparkles } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-import type { CreateVocabInput, VocabItem } from '../../../core/models/vocab';
+import {
+  getVocabDeckIds,
+  type CreateVocabInput,
+  type Deck,
+  type VocabItem,
+} from '../../../core/models/vocab';
 import { autoGeneratePinyin, convertNumberedPinyin } from '../../../core/utils/chinese';
 import { Modal } from '../../../shared/components/Modal';
 
 interface VocabFormModalProps {
   open: boolean;
   onClose: () => void;
-  deckId: string;
+  /** Nếu truyền deckId -> mặc định gắn từ mới vào bộ này. Nếu bỏ trống -> lưu vào Kho từ vựng (cho phép chọn bộ tùy chọn). */
+  deckId?: string;
+  availableDecks?: Deck[];
   editingItem?: VocabItem | null;
   onSubmit: (input: CreateVocabInput) => Promise<void>;
 }
@@ -16,6 +23,7 @@ export function VocabFormModal({
   open,
   onClose,
   deckId,
+  availableDecks,
   editingItem,
   onSubmit,
 }: VocabFormModalProps) {
@@ -25,6 +33,7 @@ export function VocabFormModal({
   const [sinoVietnamese, setSinoVietnamese] = useState('');
   const [example, setExample] = useState('');
   const [notes, setNotes] = useState('');
+  const [selectedDeckIds, setSelectedDeckIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -35,8 +44,13 @@ export function VocabFormModal({
       setSinoVietnamese(editingItem?.meta.sinoVietnamese ?? '');
       setExample(editingItem?.meta.example ?? '');
       setNotes(editingItem?.meta.notes ?? '');
+      if (editingItem) {
+        setSelectedDeckIds(getVocabDeckIds(editingItem));
+      } else {
+        setSelectedDeckIds(deckId ? [deckId] : []);
+      }
     }
-  }, [open, editingItem]);
+  }, [open, editingItem, deckId]);
 
   const handleHanziChange = (val: string) => {
     setHanzi(val);
@@ -55,13 +69,29 @@ export function VocabFormModal({
     setPinyin(convertNumberedPinyin(val));
   };
 
+  const toggleDeck = (id: string) => {
+    setSelectedDeckIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!hanzi.trim() || !meaning.trim()) return;
     setSaving(true);
     try {
+      const finalDeckIds =
+        availableDecks && availableDecks.length > 0
+          ? selectedDeckIds
+          : editingItem
+            ? getVocabDeckIds(editingItem)
+            : deckId
+              ? [deckId]
+              : [];
+
       await onSubmit({
-        deckId,
+        deckId: finalDeckIds[0] ?? '',
+        deckIds: finalDeckIds,
         hanzi: hanzi.trim(),
         pinyin: (pinyin.trim() || autoGeneratePinyin(hanzi)).trim(),
         meaning: meaning.trim(),
@@ -135,6 +165,33 @@ export function VocabFormModal({
             className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
           />
         </div>
+
+        {availableDecks && availableDecks.length > 0 && (
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-slate-600">
+              Gắn vào bộ từ <span className="text-xs text-slate-400">(không bắt buộc)</span>
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {availableDecks.map((d) => {
+                const active = selectedDeckIds.includes(d.id);
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => toggleDeck(d.id)}
+                    className={`rounded-xl border px-2.5 py-1 text-xs font-semibold transition ${
+                      active
+                        ? 'border-sky-500 bg-sky-50 text-sky-700'
+                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300'
+                    }`}
+                  >
+                    {d.name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>

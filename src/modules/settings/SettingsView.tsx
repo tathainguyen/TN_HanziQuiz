@@ -13,6 +13,13 @@ import { vocabRepository } from '../../services/storage/indexedDbRepository';
 
 const STUDY_MODES_ROADMAP: StudyModeDescriptor[] = [
   {
+    id: 'library_decks',
+    name: 'Kho từ vựng chung & Quản lý Bộ từ',
+    description: 'Lưu trữ tập trung, tìm kiếm không dấu, chọn từ từ Kho vào nhiều Bộ từ không trùng lặp.',
+    minWords: 1,
+    status: 'active',
+  },
+  {
     id: 'multiple_choice',
     name: 'Trắc nghiệm đa chiều (Hán ↔ Pinyin ↔ Nghĩa)',
     description: 'Tạo đề ngẫu nhiên, đảo câu Fisher-Yates, đáp án nhiễu thông minh, ôn từ sai.',
@@ -21,8 +28,8 @@ const STUDY_MODES_ROADMAP: StudyModeDescriptor[] = [
   },
   {
     id: 'hanzi_writer',
-    name: 'Xem thứ tự nét & Tập viết chữ Hán (Hanzii-style)',
-    description: 'Tách từng chữ đơn, khung chữ Mễ xanh dịu mắt, tô màu bộ thủ và chấm nét tương tác.',
+    name: 'Tra cứu & Tập viết chữ Hán (kiểu Hanzii)',
+    description: 'Tìm theo Hán/Pinyin/Nghĩa có gợi ý, lặp nét liên tục, đọc từng chữ hoặc cả từ.',
     minWords: 1,
     status: 'active',
   },
@@ -31,13 +38,6 @@ const STUDY_MODES_ROADMAP: StudyModeDescriptor[] = [
     name: 'Flashcard lật thẻ & Ôn tập ngắt quãng (SRS)',
     description: 'Module mở rộng đã chừa sẵn dữ liệu SRS trong mỗi từ vựng.',
     minWords: 1,
-    status: 'coming_soon',
-  },
-  {
-    id: 'listening_typing',
-    name: 'Nghe chọn từ & Tự luận gõ Pinyin',
-    description: 'Cắm thêm vào Study Modes Registry mà không ảnh hưởng dữ liệu hiện tại.',
-    minWords: 4,
     status: 'coming_soon',
   },
 ];
@@ -99,10 +99,10 @@ export function SettingsView() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
-          Dữ liệu & Mở rộng
+          Cài đặt & Dữ liệu
         </h1>
         <p className="mt-0.5 text-sm text-slate-500">
-          Chạy hoàn toàn Local không cần Database ngoài — sao lưu & chuyển bộ từ giữa PC và điện thoại bằng file JSON.
+          Tùy chỉnh tốc độ đọc phát âm, sao lưu/chuyển dữ liệu PC ↔ Điện thoại bằng file JSON và quản lý ứng dụng.
         </p>
       </div>
 
