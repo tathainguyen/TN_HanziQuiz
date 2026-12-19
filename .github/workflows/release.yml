@@ -4,12 +4,22 @@ on:
   push:
     tags:
       - 'v*'
+      - 'win-v*'
   workflow_dispatch:
     inputs:
       tag:
         description: 'Tên phiên bản Release (ví dụ: v1.1.0)'
         required: true
         default: 'v1.1.0'
+      platform:
+        description: 'Nền tảng cần build'
+        required: true
+        type: choice
+        default: 'windows'
+        options:
+          - both
+          - windows
+          - android
 
 permissions:
   contents: write
@@ -17,6 +27,7 @@ permissions:
 jobs:
   build-windows:
     name: Build Windows Portable (.exe)
+    if: github.event_name == 'push' || github.event.inputs.platform != 'android'
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -44,6 +55,7 @@ jobs:
 
   build-android:
     name: Build Android (.apk)
+    if: (github.event_name == 'push' && !startsWith(github.ref_name, 'win-')) || (github.event_name == 'workflow_dispatch' && github.event.inputs.platform != 'windows')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -97,15 +109,21 @@ jobs:
   publish-release:
     name: Publish GitHub Release
     needs: [build-windows, build-android]
+    if: always() && (needs.build-windows.result == 'success' || needs.build-android.result == 'success') && needs.build-windows.result != 'failure' && needs.build-android.result != 'failure'
     runs-on: ubuntu-latest
     steps:
+      - name: Prepare release folder
+        run: mkdir -p release-files
+
       - name: Download Windows artifact
+        if: needs.build-windows.result == 'success'
         uses: actions/download-artifact@v4
         with:
           name: windows-exe
           path: release-files
 
       - name: Download Android artifact
+        if: needs.build-android.result == 'success'
         uses: actions/download-artifact@v4
         with:
           name: android-apk
@@ -116,12 +134,15 @@ jobs:
         shell: bash
         run: |
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            echo "name=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
+            RAW_TAG="${{ github.event.inputs.tag }}"
           else
-            echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            RAW_TAG="${{ github.ref_name }}"
           fi
+          # Tag win-v1.1.0 sẽ cập nhật thẳng file .exe vào Release v1.1.0 (giữ nguyên APK hiện có)
+          CLEAN_TAG="${RAW_TAG#win-}"
+          echo "name=${CLEAN_TAG}" >> "$GITHUB_OUTPUT"
 
-      - name: Publish Release with Portable EXE & Android APK
+      - name: Publish or Update Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.name }}
@@ -134,5 +155,4 @@ jobs:
 
             > Chuyển dữ liệu giữa PC và điện thoại: vào tab **Cài đặt** → **Xuất file sao lưu (.json)** / **Nhập file sao lưu (.json)**.
           files: |
-            release-files/*.exe
-            release-files/*.apk
+            release-files/*

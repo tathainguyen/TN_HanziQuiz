@@ -32,6 +32,9 @@ function loadSavedRate(): number {
 class HybridAudioProvider implements IAudioProvider {
   private currentRate: number = loadSavedRate();
   private listeners = new Set<(rate: number) => void>();
+  private currentAudio: HTMLAudioElement | null = null;
+  private memoryCache = new Map<string, string>();
+  private speakToken = 0;
 
   private isNativeMobile(): boolean {
     try {
@@ -41,8 +44,12 @@ class HybridAudioProvider implements IAudioProvider {
     }
   }
 
+  private hasElectronTTS(): boolean {
+    return typeof window !== 'undefined' && typeof window.electronTTS?.fetchChineseAudio === 'function';
+  }
+
   isSupported(): boolean {
-    if (this.isNativeMobile()) return true;
+    if (this.isNativeMobile() || this.hasElectronTTS()) return true;
     return typeof window !== 'undefined' && 'speechSynthesis' in window;
   }
 
@@ -72,12 +79,16 @@ class HybridAudioProvider implements IAudioProvider {
     const cleaned = text.trim();
     if (!cleaned) return;
     const targetRate = rate ?? this.currentRate;
+    const myToken = ++this.speakToken;
 
-    // Trên Android APK: dùng Native Android TTS cho phát âm ổn định 100%
+    this.stopAudioElement();
+
+    // 1. Trên Android APK: giữ nguyên Native Android TTS
     if (this.isNativeMobile()) {
       void TextToSpeech.stop()
         .catch(() => {})
         .finally(() => {
+          if (this.speakToken !== myToken) return;
           void TextToSpeech.speak({
             text: cleaned,
             lang: 'zh-CN',
@@ -92,7 +103,51 @@ class HybridAudioProvider implements IAudioProvider {
       return;
     }
 
+    // 2. Trên Windows PC Electron: dùng Electron IPC tải âm thanh zh-CN + cache MP3 cục bộ
+    //    (khắc phục triệt để lỗi Windows không cài sẵn gói giọng tiếng Trung)
+    if (this.hasElectronTTS()) {
+      void this.speakElectron(cleaned, targetRate, myToken);
+      return;
+    }
+
+    // 3. Trên trình duyệt Web (Chrome/Edge/Safari)
     this.speakWeb(cleaned, targetRate);
+  }
+
+  private async speakElectron(text: string, rate: number, token: number): Promise<void> {
+    try {
+      let dataUrl = this.memoryCache.get(text) ?? null;
+      if (!dataUrl && window.electronTTS) {
+        dataUrl = await window.electronTTS.fetchChineseAudio(text);
+        if (dataUrl) {
+          this.memoryCache.set(text, dataUrl);
+        }
+      }
+
+      if (this.speakToken !== token) return;
+
+      if (dataUrl) {
+        const audio = new Audio(dataUrl);
+        audio.playbackRate = Math.min(2.0, Math.max(0.4, rate));
+        // Giữ nguyên cao độ để 4 thanh điệu tiếng Trung không bị biến giọng khi chỉnh chậm/nhanh
+        const audioWithPitch = audio as HTMLAudioElement & {
+          preservesPitch?: boolean;
+          webkitPreservesPitch?: boolean;
+        };
+        if ('preservesPitch' in audioWithPitch) audioWithPitch.preservesPitch = true;
+        if ('webkitPreservesPitch' in audioWithPitch) audioWithPitch.webkitPreservesPitch = true;
+
+        this.currentAudio = audio;
+        await audio.play();
+        return;
+      }
+    } catch {
+      // Fallback sang Web Speech nếu offline và chưa cache
+    }
+
+    if (this.speakToken === token) {
+      this.speakWeb(text, rate);
+    }
   }
 
   private speakWeb(text: string, rate: number): void {
@@ -117,7 +172,21 @@ class HybridAudioProvider implements IAudioProvider {
     }
   }
 
+  private stopAudioElement(): void {
+    if (this.currentAudio) {
+      try {
+        this.currentAudio.pause();
+        this.currentAudio.currentTime = 0;
+      } catch {
+        // ignore
+      }
+      this.currentAudio = null;
+    }
+  }
+
   stop(): void {
+    this.speakToken += 1;
+    this.stopAudioElement();
     if (this.isNativeMobile()) {
       void TextToSpeech.stop().catch(() => {});
       return;
