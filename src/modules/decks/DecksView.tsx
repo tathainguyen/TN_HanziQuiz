@@ -8,10 +8,12 @@ import {
   Plus,
   Search,
   Trash2,
+  Volume2,
 } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'react';
 import type { Deck, VocabItem } from '../../core/models/vocab';
+import { SPEECH_RATE_PRESETS, useSpeechRate } from '../../services/audio/webSpeechAudio';
 import { db } from '../../services/storage/db';
 import { vocabRepository } from '../../services/storage/indexedDbRepository';
 import { SpeakButton } from '../../shared/components/SpeakButton';
@@ -27,6 +29,7 @@ interface DecksViewProps {
 export function DecksView({ onStartQuizForDeck, onInspectHanzi }: DecksViewProps) {
   const [selectedDeckId, setSelectedDeckId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [speechRate, setSpeechRate] = useSpeechRate();
 
   const [deckModalOpen, setDeckModalOpen] = useState(false);
   const [editingDeck, setEditingDeck] = useState<Deck | null>(null);
@@ -163,15 +166,37 @@ export function DecksView({ onStartQuizForDeck, onInspectHanzi }: DecksViewProps
             </div>
           </div>
 
-          <div className="relative mt-4">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm nhanh theo chữ Hán, Pinyin hoặc nghĩa tiếng Việt..."
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pr-4 pl-10 text-sm outline-none transition focus:border-sky-400 focus:bg-white focus:ring-2 focus:ring-sky-100"
-            />
+          <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm nhanh theo chữ Hán, Pinyin hoặc nghĩa tiếng Việt..."
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pr-4 pl-10 text-sm outline-none transition focus:border-sky-400 focus:bg-white focus:ring-2 focus:ring-sky-100"
+              />
+            </div>
+
+            <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-1.5">
+              <Volume2 className="h-4 w-4 shrink-0 text-sky-600" />
+              <span className="text-xs font-medium text-slate-500">Tốc độ đọc:</span>
+              <select
+                value={speechRate}
+                onChange={(e) => setSpeechRate(Number(e.target.value))}
+                className="bg-transparent text-xs font-bold text-sky-700 outline-none"
+                aria-label="Tốc độ đọc phát âm"
+              >
+                {SPEECH_RATE_PRESETS.map((p) => (
+                  <option key={p.value} value={p.value}>
+                    {p.label}
+                  </option>
+                ))}
+                {!SPEECH_RATE_PRESETS.some((p) => Math.abs(p.value - speechRate) < 0.01) && (
+                  <option value={speechRate}>{speechRate}x</option>
+                )}
+              </select>
+            </div>
           </div>
         </div>
 

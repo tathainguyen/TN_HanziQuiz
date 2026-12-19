@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">TN HanziQuiz</string>
+    <string name="title_activity_main">TN HanziQuiz</string>
+    <string name="package_name">com.tathainguyen.hanziquiz</string>
+    <string name="custom_url_scheme">com.tathainguyen.hanziquiz</string>
+</resources>

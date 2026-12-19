@@ -541,7 +541,7 @@ export function QuizView({
 
           <div className="flex items-center justify-center gap-2">
             {(currentQuestion.promptField === 'hanzi' || answered) && (
-              <SpeakButton text={currentQuestion.vocab.hanzi} label="Nghe phát âm" />
+              <SpeakButton text={currentQuestion.vocab.hanzi} label="Nghe phát âm" showRateControl />
             )}
             {answered && (
               <button

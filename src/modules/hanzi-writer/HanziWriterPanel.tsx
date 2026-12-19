@@ -7,12 +7,13 @@ import {
   Pause,
   PenTool,
   Play,
+  Repeat,
   RotateCcw,
   SkipBack,
   SkipForward,
   Sparkles,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { extractHanziChars } from '../../core/utils/chinese';
 import { SpeakButton } from '../../shared/components/SpeakButton';
 
@@ -25,6 +26,28 @@ interface HanziWriterPanelProps {
 
 type WriterMode = 'watch' | 'practice';
 
+const STROKE_CACHE_PREFIX = 'tn_hanzi_stroke_v1_';
+
+async function loadCharacterDataCached(char: string): Promise<CharacterJson> {
+  const key = `${STROKE_CACHE_PREFIX}${char}`;
+  try {
+    const cached = window.localStorage.getItem(key);
+    if (cached) {
+      return JSON.parse(cached) as CharacterJson;
+    }
+  } catch {
+    // ignore storage read error
+  }
+
+  const data = (await HanziWriter.loadCharacterData(char)) as CharacterJson;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(data));
+  } catch {
+    // ignore quota error
+  }
+  return data;
+}
+
 export function HanziWriterPanel({
   text,
   pinyin,
@@ -35,6 +58,7 @@ export function HanziWriterPanel({
   const [activeIndex, setActiveIndex] = useState(0);
   const [mode, setMode] = useState<WriterMode>('watch');
   const [speed, setSpeed] = useState<number>(1);
+  const [autoLoop, setAutoLoop] = useState<boolean>(true);
   const [showOutline, setShowOutline] = useState<boolean>(true);
   const [highlightRadical, setHighlightRadical] = useState<boolean>(true);
 
@@ -51,6 +75,23 @@ export function HanziWriterPanel({
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const writerRef = useRef<HanziWriter | null>(null);
+  const loopTimerRef = useRef<number | null>(null);
+  const autoLoopRef = useRef<boolean>(autoLoop);
+  const isPausedRef = useRef<boolean>(false);
+  const waitingNextLoopRef = useRef<boolean>(false);
+  const mountedRunIdRef = useRef<number>(0);
+
+  useEffect(() => {
+    autoLoopRef.current = autoLoop;
+  }, [autoLoop]);
+
+  const clearLoopTimer = useCallback(() => {
+    if (loopTimerRef.current !== null) {
+      window.clearTimeout(loopTimerRef.current);
+      loopTimerRef.current = null;
+    }
+    waitingNextLoopRef.current = false;
+  }, []);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -73,17 +114,17 @@ export function HanziWriterPanel({
     setPracticeMistakes(0);
     setPracticeStrokeNum(0);
 
-    HanziWriter.loadCharacterData(activeChar)
+    loadCharacterDataCached(activeChar)
       .then((data) => {
         if (cancelled) return;
-        setCharData((data as CharacterJson) ?? null);
+        setCharData(data ?? null);
         setLoading(false);
       })
       .catch(() => {
         if (cancelled) return;
         setCharData(null);
         setLoadError(
-          `Không tải được dữ liệu nét viết cho chữ "${activeChar}". Kiểm tra kết nối mạng (sau khi tải 1 lần sẽ được lưu cache offline).`,
+          `Không tải được dữ liệu nét viết cho chữ "${activeChar}". Kiểm tra kết nối mạng (sau khi tải 1 lần sẽ được lưu offline trên máy).`,
         );
         setLoading(false);
       });
@@ -93,10 +134,50 @@ export function HanziWriterPanel({
     };
   }, [activeChar]);
 
+  const startContinuousAnimation = useCallback(
+    (writer: HanziWriter, totalStrokesCount: number, runId: number) => {
+      clearLoopTimer();
+      isPausedRef.current = false;
+      setIsPlaying(true);
+      setStepIndex(0);
+
+      const runOnce = () => {
+        if (mountedRunIdRef.current !== runId || isPausedRef.current) return;
+        writer.animateCharacter({
+          onComplete: () => {
+            if (mountedRunIdRef.current !== runId) return;
+            setStepIndex(totalStrokesCount);
+
+            if (autoLoopRef.current && !isPausedRef.current) {
+              waitingNextLoopRef.current = true;
+              loopTimerRef.current = window.setTimeout(() => {
+                waitingNextLoopRef.current = false;
+                if (mountedRunIdRef.current !== runId || isPausedRef.current) return;
+                if (autoLoopRef.current) {
+                  setStepIndex(0);
+                  runOnce();
+                } else {
+                  setIsPlaying(false);
+                }
+              }, 950);
+            } else {
+              setIsPlaying(false);
+            }
+          },
+        });
+      };
+
+      runOnce();
+    },
+    [clearLoopTimer],
+  );
+
   useEffect(() => {
     const el = containerRef.current;
     if (!el || !activeChar || !charData) return;
 
+    const runId = ++mountedRunIdRef.current;
+    clearLoopTimer();
     el.innerHTML = '';
     setIsPlaying(false);
     setPracticeCompleted(false);
@@ -125,13 +206,7 @@ export function HanziWriterPanel({
     writerRef.current = writer;
 
     if (mode === 'watch') {
-      setIsPlaying(true);
-      writer.animateCharacter({
-        onComplete: () => {
-          setIsPlaying(false);
-          setStepIndex(charData.strokes.length);
-        },
-      });
+      startContinuousAnimation(writer, charData.strokes.length, runId);
     } else {
       writer.quiz({
         onMistake: () => {
@@ -149,6 +224,8 @@ export function HanziWriterPanel({
     }
 
     return () => {
+      mountedRunIdRef.current += 1;
+      clearLoopTimer();
       try {
         writer.cancelQuiz();
       } catch {
@@ -157,39 +234,70 @@ export function HanziWriterPanel({
       el.innerHTML = '';
       writerRef.current = null;
     };
-  }, [activeChar, charData, mode, speed, showOutline, highlightRadical, canvasSize]);
+  }, [
+    activeChar,
+    charData,
+    mode,
+    speed,
+    showOutline,
+    highlightRadical,
+    canvasSize,
+    clearLoopTimer,
+    startContinuousAnimation,
+  ]);
+
+  // Nếu người dùng bật lại autoLoop khi animation đang dừng sau khi viết xong -> tự viết tiếp ngay
+  useEffect(() => {
+    if (
+      mode === 'watch' &&
+      autoLoop &&
+      !isPlaying &&
+      !isPausedRef.current &&
+      writerRef.current &&
+      charData
+    ) {
+      startContinuousAnimation(writerRef.current, charData.strokes.length, mountedRunIdRef.current);
+    }
+  }, [autoLoop, mode, isPlaying, charData, startContinuousAnimation]);
 
   const totalStrokes = charData?.strokes.length ?? 0;
 
-  const handleAnimateAll = () => {
+  const handleRestartAnimation = () => {
     const writer = writerRef.current;
     if (!writer || !charData) return;
     setMode('watch');
-    setIsPlaying(true);
-    setStepIndex(0);
-    writer.animateCharacter({
-      onComplete: () => {
-        setIsPlaying(false);
-        setStepIndex(charData.strokes.length);
-      },
-    });
+    const runId = ++mountedRunIdRef.current;
+    startContinuousAnimation(writer, charData.strokes.length, runId);
   };
 
   const handleTogglePause = () => {
     const writer = writerRef.current;
-    if (!writer) return;
+    if (!writer || !charData) return;
     if (isPlaying) {
+      isPausedRef.current = true;
+      clearLoopTimer();
       writer.pauseAnimation();
       setIsPlaying(false);
     } else {
-      writer.resumeAnimation();
-      setIsPlaying(true);
+      isPausedRef.current = false;
+      if (waitingNextLoopRef.current || stepIndex >= totalStrokes) {
+        const runId = ++mountedRunIdRef.current;
+        startContinuousAnimation(writer, charData.strokes.length, runId);
+      } else {
+        setIsPlaying(true);
+        writer.resumeAnimation();
+      }
     }
   };
 
   const handleStepNext = () => {
     const writer = writerRef.current;
     if (!writer || !charData) return;
+    isPausedRef.current = true;
+    clearLoopTimer();
+    mountedRunIdRef.current += 1;
+    setIsPlaying(false);
+
     if (stepIndex >= totalStrokes) {
       writer.hideCharacter();
       setStepIndex(1);
@@ -200,7 +308,6 @@ export function HanziWriterPanel({
     if (nextStroke === 0) {
       writer.hideCharacter();
     }
-    setIsPlaying(false);
     writer.animateStroke(nextStroke);
     setStepIndex(nextStroke + 1);
   };
@@ -208,6 +315,9 @@ export function HanziWriterPanel({
   const handleStepReset = () => {
     const writer = writerRef.current;
     if (!writer) return;
+    isPausedRef.current = true;
+    clearLoopTimer();
+    mountedRunIdRef.current += 1;
     setIsPlaying(false);
     setStepIndex(0);
     if (mode === 'watch') {
@@ -244,7 +354,7 @@ export function HanziWriterPanel({
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-hanzi text-2xl font-bold text-slate-900">{text}</span>
             {pinyin && <span className="text-sm font-semibold text-sky-700">{pinyin}</span>}
-            <SpeakButton text={text} />
+            <SpeakButton text={text} showRateControl />
           </div>
           {meaning && <p className="mt-0.5 text-sm text-slate-600">{meaning}</p>}
         </div>
@@ -340,23 +450,36 @@ export function HanziWriterPanel({
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={handleAnimateAll}
+                  onClick={handleTogglePause}
                   disabled={!charData}
                   className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-3 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-sky-700 disabled:opacity-40"
                 >
-                  <Play className="h-4 w-4 fill-current" />
-                  Viết lại
+                  {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 fill-current" />}
+                  {isPlaying ? 'Tạm dừng' : 'Tiếp tục'}
                 </button>
                 <button
                   type="button"
-                  onClick={handleTogglePause}
+                  onClick={handleRestartAnimation}
                   disabled={!charData}
                   className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-40"
                 >
-                  {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                  {isPlaying ? 'Tạm dừng' : 'Tiếp tục'}
+                  <RotateCcw className="h-4 w-4" />
+                  Viết lại
                 </button>
               </div>
+
+              <button
+                type="button"
+                onClick={() => setAutoLoop((v) => !v)}
+                className={`inline-flex items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                  autoLoop
+                    ? 'border-sky-200 bg-sky-50 text-sky-700'
+                    : 'border-slate-200 bg-slate-100 text-slate-500'
+                }`}
+              >
+                <Repeat className="h-3.5 w-3.5" />
+                Tự động lặp liên tục: {autoLoop ? 'Đang bật' : 'Đã tắt'}
+              </button>
 
               <div className="grid grid-cols-2 gap-2">
                 <button

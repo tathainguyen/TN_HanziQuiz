@@ -1,8 +1,13 @@
-import { CheckCircle2, Database, Download, Layers, Smartphone, Upload } from 'lucide-react';
+import { CheckCircle2, Database, Download, Layers, Smartphone, Upload, Volume2 } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useRef, useState } from 'react';
 import type { StudyModeDescriptor } from '../../core/interfaces/repositories';
 import type { AppBackupPayload } from '../../core/models/vocab';
+import {
+  SPEECH_RATE_PRESETS,
+  audioProvider,
+  useSpeechRate,
+} from '../../services/audio/webSpeechAudio';
 import { db } from '../../services/storage/db';
 import { vocabRepository } from '../../services/storage/indexedDbRepository';
 
@@ -41,6 +46,7 @@ export function SettingsView() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [speechRate, setSpeechRate] = useSpeechRate();
 
   const stats = useLiveQuery(async () => {
     const [decks, vocabs] = await Promise.all([db.decks.toArray(), db.vocabs.toArray()]);
@@ -115,6 +121,71 @@ export function SettingsView() {
           <p className="text-xs font-medium text-slate-500">Lượt trả lời</p>
         </div>
       </div>
+
+      {/* Điều chỉnh tốc độ đọc phát âm (TTS) */}
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Volume2 className="h-5 w-5 text-sky-600" />
+            <h2 className="text-base font-bold text-slate-900">Tốc độ đọc phát âm tiếng Trung</h2>
+          </div>
+          <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-bold text-sky-700">
+            Hiện tại: {speechRate}x
+          </span>
+        </div>
+        <p className="mt-1 text-xs leading-relaxed text-slate-500">
+          Áp dụng đồng bộ cho toàn bộ nút loa trong Kho từ vựng, Trắc nghiệm và Tập viết. Bạn cũng có thể bấm trực tiếp nút tốc độ ngay cạnh nút loa để đổi nhanh.
+        </p>
+
+        <div className="mt-4 space-y-3">
+          <div className="flex items-center gap-3">
+            <span className="w-10 text-xs font-semibold text-slate-500">0.4x</span>
+            <input
+              type="range"
+              min={0.4}
+              max={1.6}
+              step={0.05}
+              value={speechRate}
+              onChange={(e) => setSpeechRate(Number(e.target.value))}
+              className="h-2 flex-1 cursor-pointer accent-sky-600"
+            />
+            <span className="w-10 text-right text-xs font-semibold text-slate-500">1.6x</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {SPEECH_RATE_PRESETS.map((preset) => {
+              const active = Math.abs(speechRate - preset.value) < 0.03;
+              return (
+                <button
+                  key={preset.value}
+                  type="button"
+                  onClick={() => {
+                    setSpeechRate(preset.value);
+                    audioProvider.speak('你好，我喜欢学习中文。', preset.value);
+                  }}
+                  title={preset.title}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                    active
+                      ? 'bg-sky-600 text-white shadow-xs'
+                      : 'border border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-200 hover:bg-sky-50 hover:text-sky-700'
+                  }`}
+                >
+                  {preset.label} · {preset.title.split(' ')[0]}
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() => audioProvider.speak('你好，很高兴认识你！', speechRate)}
+              className="ml-auto inline-flex items-center gap-1.5 rounded-xl bg-slate-800 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-900"
+            >
+              <Volume2 className="h-3.5 w-3.5" />
+              Nghe thử
+            </button>
+          </div>
+        </div>
+      </section>
 
       {/* Sao lưu & Khôi phục PC <-> Mobile */}
       <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">

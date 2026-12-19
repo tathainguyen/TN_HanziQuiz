@@ -2,11 +2,25 @@
 
 [![React](https://img.shields.io/badge/React-19-0284c7?logo=react&logoColor=white)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-0369a1?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Vite](https://img.shields.io/badge/Vite-6-0ea5e9?logo=vite&logoColor=white)](https://vite.dev/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-0284c7?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
-[![PWA Ready](https://img.shields.io/badge/PWA-Offline_Ready-0d9488)](https://web.dev/progressive-web-apps/)
+[![Electron](https://img.shields.io/badge/Windows-.EXE-0284c7?logo=electron&logoColor=white)](https://www.electronjs.org/)
+[![Capacitor Android](https://img.shields.io/badge/Android-.APK-0d9488?logo=android&logoColor=white)](https://capacitorjs.com/)
+[![PWA Ready](https://img.shields.io/badge/PWA-Offline_Ready-0891b2)](https://web.dev/progressive-web-apps/)
 
-**TN HanziQuiz** là ứng dụng học tiếng Trung đa nền tảng (chạy mượt trên cả **PC** và **Mobile** dưới dạng Responsive Web App + PWA), hoạt động **100% Local-First** (không cần server hay cơ sở dữ liệu đám mây). Ứng dụng tập trung vào 3 trụ cột cốt lõi: **Quản lý từ vựng thông minh**, **Trắc nghiệm đa chiều chống học vẹt**, và **Xem nét / Tập viết chữ Hán kiểu Hanzii**.
+**TN HanziQuiz** là ứng dụng học tiếng Trung đa nền tảng (có sẵn **file cài đặt `.exe` cho Windows**, **file `.apk` cho Android**, và **Web/PWA**), hoạt động **100% Local-First** không cần server hay cơ sở dữ liệu đám mây.
+
+---
+
+## 📦 Tải về & Cài đặt ngay (Không cần cài môi trường)
+
+Mở trang **[GitHub Releases](https://github.com/tathainguyen/TN_HanziQuiz/releases)** trên bất kỳ máy tính hay điện thoại nào để tải bản cài đặt mới nhất:
+
+| Nền tảng | File tải về | Cách sử dụng |
+| :--- | :--- | :--- |
+| **Windows PC (Cài đặt)** | `TN-HanziQuiz-*-Setup.exe` | Chạy file để cài đặt đầy đủ kèm shortcut trên Desktop & Start Menu. |
+| **Windows PC (Chạy ngay)** | `TN-HanziQuiz-*-Portable.exe` | Mở lên dùng ngay lập tức, không cần cài đặt (tiện mang đi nhiều máy). |
+| **Điện thoại Android** | `TN-HanziQuiz-*-android.apk` | Tải về máy, chạm mở để cài đặt *(cho phép cài từ nguồn không xác định nếu Android yêu cầu)*. |
+
+> 💡 **Đồng bộ dữ liệu giữa các máy:** Vào tab **Dữ liệu** → **Xuất file sao lưu (.json)** trên máy cũ và **Nhập file sao lưu (.json)** trên máy mới.
 
 ---
 
@@ -16,95 +30,89 @@
 - Tổ chức từ vựng theo từng bộ (**Deck**) theo bài học, chủ đề hoặc cấp độ HSK; đi kèm sẵn bộ mẫu **20 từ HSK 1**.
 - **Nhập nhanh hàng loạt (Bulk Import):** Dán trực tiếp 20+ từ từ Excel / Google Sheets / Notepad (hỗ trợ các dấu tách `|`, `Tab`, `;`, `,`).
 - **Tự động điền Pinyin & Chuyển dấu thanh điệu:**
-  - Chỉ cần nhập 2 cột `Chữ Hán | Nghĩa` — app tự động sinh Pinyin nhờ `pinyin-pro`.
-  - Gõ thanh điệu bằng số (ví dụ `ni3 hao3`, `lv4 cha2`) tự động chuyển thành `nǐ hǎo`, `lǜ chá`.
-- **Phát âm tiếng Trung (TTS):** Nghe phát âm chuẩn `zh-CN` ngay tại danh sách từ, màn hình trắc nghiệm và màn hình tập viết.
+  - Nhập 2 cột `Chữ Hán | Nghĩa` — app tự động sinh Pinyin nhờ `pinyin-pro`.
+  - Gõ thanh điệu số (ví dụ `ni3 hao3`, `lv4 cha2`) tự động chuyển thành `nǐ hǎo`, `lǜ chá`.
+- **Phát âm tiếng Trung tùy chỉnh tốc độ (`0.4x` – `1.6x`):**
+  - Tự động dùng **Native Android TTS** trên bản `.apk` và **Web Speech API (`zh-CN`)** trên Windows/Web.
+  - Điều chỉnh tốc độ đọc linh hoạt bằng thanh trượt/nút chọn nhanh (`0.5x`, `0.75x`, `0.9x`, `1.15x`, `1.4x`) ngay cạnh nút loa hoặc trong tab **Dữ liệu**.
 
 ### 2. 🎯 Trắc nghiệm đa chiều & Chống học vẹt
 - **10 chế độ hỏi – đáp linh hoạt:**
   - Hỏi `Chữ Hán` → Chọn `Pinyin + Nghĩa`, `Pinyin`, hoặc `Nghĩa Việt`.
   - Hỏi `Pinyin` → Chọn `Chữ Hán`, `Chữ Hán + Nghĩa`, hoặc `Nghĩa Việt`.
   - Hỏi `Nghĩa Việt` → Chọn `Chữ Hán`, `Pinyin`, hoặc `Chữ Hán + Pinyin`.
-  - **Chế độ Hỗn hợp ngẫu nhiên (Mixed Mode):** Tự động đổi kiểu hỏi ở mỗi câu để não phản xạ đa chiều.
-- **Đảo thứ tự khoa học:** Sử dụng thuật toán **Fisher-Yates Shuffle** (đảm bảo vòng làm lại không lặp lại thứ tự cũ), kết hợp đảo ngẫu nhiên vị trí 4 đáp án A/B/C/D.
-- **Đáp án nhiễu thông minh (Smart Distractors):** Ưu tiên ghép các đáp án sai có **cùng số lượng chữ Hán** với đáp án đúng để tránh đoán mò theo độ dài từ.
+  - **Chế độ Hỗn hợp ngẫu nhiên (Mixed Mode):** Tự động đổi kiểu hỏi ở mỗi câu.
+- **Đảo thứ tự khoa học:** Dùng thuật toán **Fisher-Yates Shuffle** (đảm bảo vòng làm lại không lặp lại thứ tự cũ), kết hợp đảo ngẫu nhiên vị trí 4 đáp án A/B/C/D.
+- **Đáp án nhiễu thông minh (Smart Distractors):** Ưu tiên ghép các đáp án sai có **cùng số lượng chữ Hán** để tránh đoán mò theo độ dài từ.
 - **Phản hồi tức thì & Ôn từ sai:** Chấm đúng/sai ngay, xem giải thích + mở xem cách viết chữ Hán ngay tại câu vừa làm; cuối bài có nút **"Ôn lại riêng các từ vừa sai"**.
 
-### 3. ✍️ Xem thứ tự nét & Tập viết chữ Hán (học hỏi từ Hanzii)
+### 3. ✍️ Xem thứ tự nét & Tập viết chữ Hán (kiểu Hanzii)
+- **Tự động lặp lại liên tục (Auto-Loop):** Khi xem cách viết, chữ Hán tự động lặp lại liên tục sau mỗi lần viết xong (có nút **Tạm dừng / Tiếp tục**, **Viết lại** và công tắc bật/tắt lặp).
 - **Tự động tách từ ghép thành từng chữ đơn** (ví dụ `学习` → tab `学` và `习`).
-- **Khung chữ Mễ (米字格)** tông xanh biển dịu mắt giúp căn bố cục chuẩn.
-- Điều khiển đầy đủ: Phát/Tạm dừng animation, chạy **từng nét một**, chỉnh tốc độ (`0.5x`, `1x`, `1.8x`), bật/tắt nét mờ nền, **tô màu bộ thủ**, và **dải minh họa thứ tự từng nét (`1 → N`)**.
-- **Chế độ Tập viết tương tác:** Dùng chuột (PC) hoặc ngón tay (Mobile) vẽ trực tiếp lên khung, chấm đúng/sai từng nét và tự nháy gợi ý nếu vẽ nhầm.
-
-### 4. 💾 Chạy Local 100% & Đồng bộ PC ↔ Mobile bằng JSON
-- Lưu dữ liệu trực tiếp trên thiết bị (IndexedDB thông qua Dexie.js) — tốc độ tức thì, riêng tư tuyệt đối, không cần dựng backend hay database ngoài.
-- Khi đổi máy hoặc chuyển dữ liệu giữa **PC ↔ Điện thoại**, chỉ cần **Xuất file `.json`** và **Nhập lại** (hỗ trợ gộp dữ liệu an toàn).
+- **Khung chữ Mễ (米字格)** tông xanh biển dịu mắt, chạy từng nét, chỉnh tốc độ viết (`0.5x`, `1x`, `1.8x`), bật/tắt nét mờ, **tô màu bộ thủ**, và **dải minh họa thứ tự từng nét (`1 → N`)**.
+- **Chế độ Tập viết tương tác:** Dùng chuột (PC) hoặc ngón tay (Mobile) vẽ trực tiếp lên khung, chấm đúng/sai từng nét và tự nháy gợi ý khi vẽ sai.
+- **Cache nét chữ offline:** Mỗi chữ sau khi tải 1 lần sẽ được lưu cục bộ trên máy để xem lại không cần mạng.
 
 ---
 
 ## 🎨 Hệ thống màu sắc khoa học (Ocean Calm Palette)
 
-Ứng dụng sử dụng bảng màu **Xanh biển dịu mắt** theo tỷ lệ **60 – 30 – 10** để hạn chế mỏi mắt khi ôn tập lâu:
-- **60% Nền sương xanh trung tính (`#f3f7fb` / `#ffffff` / `slate`):** Giảm độ chói gắt so với nền trắng tinh hoặc tông đỏ nóng.
-- **30% Xanh biển chủ đạo (`#0284c7` / `#0369a1`):** Tạo cảm giác điềm tĩnh, tập trung cao khi đọc chữ Hán và Pinyin.
+Ứng dụng sử dụng bảng màu **Xanh biển dịu mắt** theo tỷ lệ **60 – 30 – 10** để giảm mỏi mắt khi học lâu:
+- **60% Nền sương xanh trung tính (`#f3f7fb` / `#ffffff` / `slate`):** Chống chói, dịu mắt.
+- **30% Xanh biển chủ đạo (`#0284c7` / `#0369a1`):** Điềm tĩnh, tập trung cao khi đọc chữ Hán & Pinyin.
 - **10% Màu ngữ nghĩa chức năng:** Chỉ giữ `emerald` cho đáp án đúng / mức độ thuộc và `rose` cho đáp án sai / thao tác xóa.
 
 ---
 
 ## 🏗️ Kiến trúc mở (Modular Architecture)
 
-Dự án được thiết kế tách biệt rõ từng lớp để dễ dàng bổ sung chế độ học mới (Flashcard, Nghe, Gõ từ, SRS...) mà không xung đột mã nguồn cũ:
-
 ```text
-src/
-├── core/                      # Lõi thuần TypeScript (không phụ thuộc UI)
-│   ├── interfaces/            # Repository & Plugin interfaces
-│   ├── models/                # Schema Deck, VocabItem (sẵn trường SRS), QuizConfig
-│   └── utils/                 # Fisher-Yates shuffle, Pinyin converter, Bulk parser
-├── services/                  # Tầng dịch vụ độc lập (Adapter Pattern)
-│   ├── audio/                 # Web Speech API TTS (zh-CN)
-│   ├── seed/                  # Bộ từ mẫu 20 từ HSK 1 (seed idempotent)
-│   └── storage/               # IndexedDB (Dexie) + Backup/Restore JSON
-├── modules/                   # Các module tính năng tách biệt
-│   ├── decks/                 # Quản lý bộ từ, thêm/sửa/xóa, Bulk Import
-│   ├── hanzi-writer/          # Xem nét chữ & Tập viết tương tác kiểu Hanzii
-│   ├── quiz/                  # Engine tạo đề trắc nghiệm & giao diện làm bài
-│   └── settings/              # Thống kê, Xuất/Nhập JSON, hướng dẫn PWA
-├── shared/                    # UI components tái sử dụng (Modal, SpeakButton)
-└── App.tsx                    # Responsive Shell (PC Sidebar + Mobile Bottom Nav)
+├── .github/workflows/release.yml  # CI/CD tự động build Windows .exe & Android .apk lên Releases
+├── electron/main.cjs              # Entrypoint đóng gói Windows Desktop (.exe)
+├── android/                       # Dự án Capacitor Android (.apk)
+├── build/icon.png                 # Biểu tượng ứng dụng (512x512)
+└── src/
+    ├── core/                      # Lõi thuần TypeScript (models, interfaces, Fisher-Yates, pinyin)
+    ├── services/                  # IndexedDB (Dexie), Hybrid TTS (Web + Native Android), seed HSK 1
+    ├── modules/                   # decks / hanzi-writer / quiz / settings (tách rời, dễ mở rộng)
+    ├── shared/                    # Modal, SpeakButton (+ chỉnh tốc độ nhanh)
+    └── App.tsx                    # Responsive Shell (PC Sidebar + Mobile Bottom Nav)
 ```
 
 ---
 
-## 🚀 Cài đặt & Chạy dự án
+## 🚀 Phát triển & Tự đóng gói trên máy cá nhân
 
-### Yêu cầu môi trường
-- **Node.js** `>= 18` (khuyến nghị Node.js `v20+` hoặc `v24+`)
-- **npm** (đi kèm Node.js)
+### Yêu cầu
+- **Node.js** `>= 18` (khuyến nghị `v20+` / `v24+`) & `npm`
 
-### Chạy môi trường phát triển (PC & Mobile cùng Wi-Fi)
+### Các lệnh chính
 
 ```bash
-# 1. Clone dự án
-git clone https://github.com/tathainguyen/TN_HanziQuiz.git
-cd TN_HanziQuiz
-
-# 2. Cài đặt thư viện
+# Cài đặt thư viện
 npm install
 
-# 3. Chạy dev server (tự mở host mạng LAN)
+# Chạy chế độ dev (Web PC & Mobile cùng Wi-Fi)
 npm run dev
+
+# Build Web/PWA
+npm run build
+
+# Đóng gói file cài đặt & bản chạy ngay cho Windows (.exe -> thư mục release/)
+npm run dist:win
+
+# Đồng bộ bản build sang dự án Android (cần Android Studio / JDK 21 nếu tự build APK trên máy)
+npm run android:sync
 ```
 
-- **Trên PC:** Mở `http://localhost:5173`
-- **Trên Điện thoại (cùng Wi-Fi với PC):** Mở địa chỉ **Network** hiển thị trên terminal (ví dụ `http://192.168.x.x:5173`), sau đó chọn **"Thêm vào màn hình chính" (Add to Home Screen)** để cài đặt như ứng dụng native (PWA).
-
-### Build bản Production
+### Phát hành phiên bản mới lên GitHub Releases (Tự động build cả `.exe` & `.apk`)
 
 ```bash
-npm run build
-npm run preview
+git tag v1.0.0
+git push origin v1.0.0
 ```
+
+GitHub Actions sẽ tự động build cả **Windows `.exe` (Installer + Portable)** và **Android `.apk`** rồi đính kèm sẵn vào trang **Releases**.
 
 ---
 
@@ -116,10 +124,3 @@ npm run preview
 | `Enter` hoặc `Space` | Chuyển sang câu tiếp theo (sau khi trả lời) |
 | `W` | Mở nhanh khung xem cách viết chữ Hán của câu hiện tại |
 | `Esc` | Đóng cửa sổ / modal đang mở |
-
----
-
-## 📄 Giấy phép & Dữ liệu
-
-- Mã nguồn phát triển cho mục đích học tập cá nhân và mở rộng cộng đồng.
-- Dữ liệu nét vẽ chữ Hán sử dụng thư viện mã nguồn mở [Hanzi Writer](https://hanziwriter.org/) & [Make Me a Hanzi](https://github.com/skishore/makemeahanzi).

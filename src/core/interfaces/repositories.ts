@@ -36,6 +36,9 @@ export interface IAudioProvider {
   isSupported(): boolean;
   speak(text: string, rate?: number): void;
   stop(): void;
+  getRate(): number;
+  setRate(rate: number): void;
+  subscribe(listener: (rate: number) => void): () => void;
 }
 
 /**
