@@ -109,3 +109,9 @@ git push origin v1.1.0
 ```
 
 GitHub Actions sẽ tự động build và đính kèm `TN-HanziQuiz-<version>-Portable.exe` và `TN-HanziQuiz-<version>-android.apk` vào mục **Releases**.
+
+---
+
+## Tài liệu kỹ thuật & Kinh nghiệm phát triển
+
+Xem chi tiết toàn bộ công nghệ, kiến trúc dữ liệu, danh mục đầy đủ các tính năng lớn/nhỏ, cách tối ưu đóng gói và nhật ký xử lý sự cố thực tế tại [PROJECT_BLUEPRINT.md](./PROJECT_BLUEPRINT.md).
