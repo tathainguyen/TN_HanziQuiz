@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-color: #f3f7fb;
+    color: #0f172a;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.font-hanzi {
+  font-family: 'Noto Serif SC', 'Kaiti SC', 'Songti SC', 'Microsoft YaHei', serif;
+}
+
+/* Lưới ô vuông chữ Mễ (米字格) tông xanh biển dịu mắt chống mỏi mắt khi tập viết lâu */
+.hanzi-grid-bg {
+  background-color: #f8fbff;
+  background-image:
+    linear-gradient(to right, transparent calc(50% - 0.5px), rgba(2, 132, 199, 0.18) calc(50% - 0.5px), rgba(2, 132, 199, 0.18) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+    linear-gradient(to bottom, transparent calc(50% - 0.5px), rgba(2, 132, 199, 0.18) calc(50% - 0.5px), rgba(2, 132, 199, 0.18) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+    linear-gradient(45deg, transparent calc(50% - 0.5px), rgba(2, 132, 199, 0.09) calc(50% - 0.5px), rgba(2, 132, 199, 0.09) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+    linear-gradient(-45deg, transparent calc(50% - 0.5px), rgba(2, 132, 199, 0.09) calc(50% - 0.5px), rgba(2, 132, 199, 0.09) calc(50% + 0.5px), transparent calc(50% + 0.5px));
+}
+
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
