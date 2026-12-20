@@ -29,7 +29,13 @@ export function normalizeSearchText(text: string): string {
  * Kiểm tra từ vựng có khớp từ khóa tìm kiếm (Hán tự, Pinyin có/không dấu/không cách, Nghĩa Việt có/không dấu, Hán Việt).
  */
 export function matchesVocabQuery(
-  vocab: { hanzi: string; pinyin: string; meaning: string; sinoVietnamese?: string },
+  vocab: {
+    hanzi: string;
+    pinyin: string;
+    meaning: string;
+    partOfSpeech?: string;
+    sinoVietnamese?: string;
+  },
   rawQuery: string,
 ): boolean {
   const trimmed = rawQuery.trim();
@@ -41,7 +47,7 @@ export function matchesVocabQuery(
   const normQuery = normalizeSearchText(trimmed);
   const compactQuery = normQuery.replace(/\s+/g, '');
 
-  const fields = [vocab.pinyin, vocab.meaning, vocab.sinoVietnamese ?? ''];
+  const fields = [vocab.pinyin, vocab.meaning, vocab.partOfSpeech ?? '', vocab.sinoVietnamese ?? ''];
   for (const field of fields) {
     if (!field) continue;
     if (field.toLowerCase().includes(lower)) return true;

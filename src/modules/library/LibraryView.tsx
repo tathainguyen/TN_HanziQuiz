@@ -63,6 +63,7 @@ export function LibraryView({ onInspectHanzi }: LibraryViewProps) {
           hanzi: v.hanzi,
           pinyin: v.pinyin,
           meaning: v.meaning,
+          partOfSpeech: v.meta.partOfSpeech,
           sinoVietnamese: v.meta.sinoVietnamese,
         },
         searchQuery,
@@ -123,7 +124,7 @@ export function LibraryView({ onInspectHanzi }: LibraryViewProps) {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm nhanh theo Chữ Hán, Pinyin (có/không dấu) hoặc Nghĩa tiếng Việt..."
+              placeholder="Tìm nhanh theo Chữ Hán, Pinyin, Nghĩa hoặc Loại từ (vd: trợ từ)..."
               className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pr-9 pl-10 text-sm outline-none transition focus:border-sky-400 focus:bg-white focus:ring-2 focus:ring-sky-100"
             />
             {searchQuery && (
@@ -223,12 +224,15 @@ export function LibraryView({ onInspectHanzi }: LibraryViewProps) {
                         {item.hanzi}
                       </button>
                       <span className="text-sm font-semibold text-sky-700">{item.pinyin}</span>
+                      {item.meta.partOfSpeech && (
+                        <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                          {item.meta.partOfSpeech}
+                        </span>
+                      )}
                     </div>
                     <p className="mt-1 text-sm font-medium text-slate-700">{item.meaning}</p>
-                    {item.meta.sinoVietnamese && (
-                      <p className="mt-0.5 text-xs text-slate-400">
-                        Hán Việt: <span className="uppercase">{item.meta.sinoVietnamese}</span>
-                      </p>
+                    {item.meta.notes && (
+                      <p className="mt-0.5 text-xs text-slate-500">Ghi chú: {item.meta.notes}</p>
                     )}
                     {item.meta.example && (
                       <div className="mt-2 flex items-start justify-between gap-2 rounded-xl border border-sky-100/80 bg-sky-50/40 px-3 py-2 text-xs">

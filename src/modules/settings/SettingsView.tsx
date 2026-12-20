@@ -336,27 +336,30 @@ export function SettingsView() {
         )}
       </section>
 
-      {/* Hướng dẫn cài trên Mobile & PC */}
+      {/* Thông tin phiên bản PC & Android */}
       <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
-        <div className="flex items-center gap-2">
-          <Smartphone className="h-5 w-5 text-sky-600" />
-          <h2 className="text-base font-bold text-slate-900">
-            Cài đặt như App trên Điện thoại & PC (PWA)
-          </h2>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Smartphone className="h-5 w-5 text-sky-600" />
+            <h2 className="text-base font-bold text-slate-900">
+              Ứng dụng Windows PC & Android
+            </h2>
+          </div>
+          <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-bold text-sky-700">
+            v1.5.0
+          </span>
         </div>
         <div className="mt-3 grid grid-cols-1 gap-3 text-xs text-slate-600 sm:grid-cols-2">
           <div className="rounded-xl bg-slate-50 p-3.5">
-            <p className="font-bold text-slate-900">Trên điện thoại (Android / iOS)</p>
+            <p className="font-bold text-slate-900">Windows PC (.exe Portable)</p>
             <p className="mt-1 leading-relaxed">
-              Cài file <code>.apk</code> từ GitHub Releases hoặc mở bằng trình duyệt → bấm{' '}
-              <strong>"Thêm vào màn hình chính"</strong> để dùng toàn màn hình như ứng dụng thật.
+              Mở chạy trực tiếp không cần cài đặt. Đồng bộ 100% kho <strong>3.189 từ HSK 3.0 (Cấp 1–4)</strong>, <strong>9.574 nét chữ offline</strong> và giọng đọc MP3 chuẩn.
             </p>
           </div>
           <div className="rounded-xl bg-slate-50 p-3.5">
-            <p className="font-bold text-slate-900">Trên máy tính (Windows / macOS)</p>
+            <p className="font-bold text-slate-900">Điện thoại Android (.apk)</p>
             <p className="mt-1 leading-relaxed">
-              Dùng bản <code>Portable.exe</code> chạy ngay không cần cài, hoặc bấm biểu tượng{' '}
-              <strong>Cài đặt (Install App)</strong> trên thanh địa chỉ Chrome/Edge.
+              Cài trực tiếp file <code>.apk</code> từ GitHub Releases. Dùng chung bộ từ điển HSK 3.0, bộ nét chữ offline và động cơ giọng đọc giống hệt bản PC.
             </p>
           </div>
         </div>

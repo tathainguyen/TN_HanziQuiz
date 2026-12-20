@@ -11,6 +11,7 @@ import {
   type VocabItem,
 } from '../../core/models/vocab';
 import { createId } from '../../core/utils/chinese';
+import { lookupHsk3Exact } from '../dictionary/hsk3Loader';
 import { HSK1_STARTER_DECK } from '../seed/starterData';
 import { db } from './db';
 
@@ -66,6 +67,7 @@ class IndexedDbVocabRepository implements IVocabRepository {
       pinyin: item.pinyin,
       meaning: item.meaning,
       meta: {
+        partOfSpeech: lookupHsk3Exact(item.hanzi)?.partOfSpeech,
         sinoVietnamese: item.sinoVietnamese,
         example: item.example,
         exampleMeaning: item.exampleMeaning,
@@ -98,16 +100,26 @@ class IndexedDbVocabRepository implements IVocabRepository {
 
     const existing = await db.vocabs.toArray();
     for (const item of existing) {
+      const patchMeta: Partial<VocabItem['meta']> = {};
       if (item.meta?.example && !item.meta.exampleMeaning) {
         const matchedMeaning = meaningByExample.get(item.meta.example);
         if (matchedMeaning) {
-          await db.vocabs.update(item.id, {
-            meta: {
-              ...item.meta,
-              exampleMeaning: matchedMeaning,
-            },
-          });
+          patchMeta.exampleMeaning = matchedMeaning;
         }
+      }
+      if (!item.meta?.partOfSpeech) {
+        const hskPos = lookupHsk3Exact(item.hanzi)?.partOfSpeech;
+        if (hskPos) {
+          patchMeta.partOfSpeech = hskPos;
+        }
+      }
+      if (Object.keys(patchMeta).length > 0) {
+        await db.vocabs.update(item.id, {
+          meta: {
+            ...item.meta,
+            ...patchMeta,
+          },
+        });
       }
     }
   }
@@ -201,6 +213,7 @@ class IndexedDbVocabRepository implements IVocabRepository {
       pinyin: input.pinyin.trim(),
       meaning: input.meaning.trim(),
       meta: {
+        partOfSpeech: input.partOfSpeech?.trim() || undefined,
         sinoVietnamese: input.sinoVietnamese?.trim() || undefined,
         example: input.example?.trim() || undefined,
         examplePinyin: input.examplePinyin?.trim() || undefined,
@@ -236,6 +249,7 @@ class IndexedDbVocabRepository implements IVocabRepository {
         pinyin: input.pinyin.trim(),
         meaning: input.meaning.trim(),
         meta: {
+          partOfSpeech: input.partOfSpeech?.trim() || lookupHsk3Exact(input.hanzi)?.partOfSpeech,
           sinoVietnamese: input.sinoVietnamese?.trim() || undefined,
           example: input.example?.trim() || undefined,
           examplePinyin: input.examplePinyin?.trim() || undefined,
@@ -278,6 +292,9 @@ class IndexedDbVocabRepository implements IVocabRepository {
       meaning: patch.meaning !== undefined ? patch.meaning.trim() : existing.meaning,
       meta: {
         ...existing.meta,
+        ...(patch.partOfSpeech !== undefined
+          ? { partOfSpeech: patch.partOfSpeech.trim() || undefined }
+          : {}),
         ...(patch.sinoVietnamese !== undefined
           ? { sinoVietnamese: patch.sinoVietnamese.trim() || undefined }
           : {}),

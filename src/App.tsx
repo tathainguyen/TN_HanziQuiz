@@ -169,7 +169,7 @@ export function App() {
           </span>
         </div>
         <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700">
-          v1.4
+          v1.5
         </span>
       </header>
 

@@ -10,7 +10,23 @@ export interface Deck {
   deletedAt?: number | null;
 }
 
+export const PART_OF_SPEECH_OPTIONS = [
+  'Danh từ',
+  'Động từ',
+  'Tính từ',
+  'Phó từ',
+  'Trợ từ',
+  'Lượng từ',
+  'Đại từ',
+  'Giới từ',
+  'Liên từ',
+  'Số từ',
+  'Thán từ',
+  'Thành ngữ / Cụm từ',
+] as const;
+
 export interface VocabMeta {
+  partOfSpeech?: string;
   sinoVietnamese?: string;
   example?: string;
   examplePinyin?: string;
@@ -70,6 +86,7 @@ export interface CreateVocabInput {
   hanzi: string;
   pinyin: string;
   meaning: string;
+  partOfSpeech?: string;
   sinoVietnamese?: string;
   example?: string;
   examplePinyin?: string;

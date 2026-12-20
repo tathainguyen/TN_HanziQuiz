@@ -11,7 +11,6 @@ interface ElectronExampleResult {
 
 interface ElectronAppBridge {
   readStrokeBucket: (bucketIndex: number) => Promise<Record<string, unknown> | null>;
-  readHskDictionary: () => Promise<unknown | null>;
   translateZhToVi: (text: string) => Promise<string | null>;
   fetchTatoebaExample: (hanzi: string) => Promise<ElectronExampleResult | null>;
 }

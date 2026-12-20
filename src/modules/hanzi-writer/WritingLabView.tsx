@@ -8,11 +8,7 @@ import {
   searchDictionarySuggestions,
   type DictionaryMatch,
 } from '../../services/dictionary/autoFillService';
-import {
-  ensureHsk3DictionaryLoaded,
-  getLoadedHsk3Entries,
-  subscribeHsk3Dictionary,
-} from '../../services/dictionary/hsk3Loader';
+import { getLoadedHsk3Entries } from '../../services/dictionary/hsk3Loader';
 import { db } from '../../services/storage/db';
 import { SpeakButton } from '../../shared/components/SpeakButton';
 import { HanziWriterPanel } from './HanziWriterPanel';
@@ -21,20 +17,23 @@ interface ActiveWritingWord {
   hanzi: string;
   pinyin?: string;
   meaning?: string;
+  partOfSpeech?: string;
   hskLevel?: number;
   example?: string;
   exampleMeaning?: string;
 }
 
+const TOTAL_HSK_COUNT = getLoadedHsk3Entries().length;
+
 export function WritingLabView() {
   const [inputText, setInputText] = useState('学习');
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [dictVersion, setDictVersion] = useState(0);
   const [loadingExample, setLoadingExample] = useState(false);
   const [activeWord, setActiveWord] = useState<ActiveWritingWord>({
     hanzi: '学习',
     pinyin: 'xué xí',
     meaning: 'học tập',
+    partOfSpeech: 'Động từ',
     hskLevel: 1,
     example: '我喜欢学习中文。',
     exampleMeaning: 'Tôi thích học tiếng Trung.',
@@ -49,29 +48,18 @@ export function WritingLabView() {
   }, []);
 
   useEffect(() => {
-    void ensureHsk3DictionaryLoaded();
-    return subscribeHsk3Dictionary(() => setDictVersion((v) => v + 1));
-  }, []);
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
+    const handlePointerOutside = (e: PointerEvent) => {
       if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
         setDropdownOpen(false);
       }
     };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('pointerdown', handlePointerOutside);
+    return () => document.removeEventListener('pointerdown', handlePointerOutside);
   }, []);
 
-  const totalHskCount = useMemo(() => {
-    void dictVersion;
-    return getLoadedHsk3Entries().length;
-  }, [dictVersion]);
-
   const suggestions = useMemo<DictionaryMatch[]>(() => {
-    void dictVersion;
     return searchDictionarySuggestions(inputText, savedVocabs ?? [], 12);
-  }, [inputText, savedVocabs, dictVersion]);
+  }, [inputText, savedVocabs]);
 
   const selectWordWithOptionalOnlineExample = (word: ActiveWritingWord) => {
     const myToken = ++exampleTokenRef.current;
@@ -106,6 +94,7 @@ export function WritingLabView() {
       hanzi: item.hanzi,
       pinyin: item.pinyin,
       meaning: item.meaning,
+      partOfSpeech: item.partOfSpeech,
       hskLevel: item.hskLevel,
       example: item.example,
       exampleMeaning: item.exampleMeaning,
@@ -123,6 +112,7 @@ export function WritingLabView() {
         hanzi: trimmed,
         pinyin: exact?.pinyin ?? autoGeneratePinyin(trimmed),
         meaning: exact?.meaning,
+        partOfSpeech: exact?.partOfSpeech,
         hskLevel: exact?.hskLevel,
         example: exact?.example,
         exampleMeaning: exact?.exampleMeaning,
@@ -136,6 +126,14 @@ export function WritingLabView() {
     }
   };
 
+  const formattedMeaning = useMemo(() => {
+    if (!activeWord.meaning) return undefined;
+    const extras: string[] = [];
+    if (activeWord.partOfSpeech) extras.push(activeWord.partOfSpeech);
+    if (activeWord.hskLevel) extras.push(`HSK ${activeWord.hskLevel}`);
+    return extras.length > 0 ? `${activeWord.meaning} · ${extras.join(' · ')}` : activeWord.meaning;
+  }, [activeWord.meaning, activeWord.partOfSpeech, activeWord.hskLevel]);
+
   return (
     <div className="space-y-6">
       <div>
@@ -143,7 +141,10 @@ export function WritingLabView() {
           Tra cứu & Tập viết chữ Hán
         </h1>
         <p className="mt-0.5 text-sm text-slate-500">
-          Tra cứu trên toàn bộ Kho từ vựng & <strong>{totalHskCount.toLocaleString('vi-VN')} từ chuẩn HSK 3.0 (Cấp 1–4)</strong> bằng <strong>Chữ Hán</strong>, <strong>Pinyin</strong> hoặc <strong>Nghĩa tiếng Việt</strong> (đóng gói sẵn 9.574 chữ viết offline).
+          Tra cứu trên toàn bộ Kho từ vựng &{' '}
+          <strong>{TOTAL_HSK_COUNT.toLocaleString('vi-VN')} từ chuẩn HSK 3.0 (Cấp 1–4)</strong> bằng{' '}
+          <strong>Chữ Hán</strong>, <strong>Pinyin</strong> hoặc <strong>Nghĩa tiếng Việt</strong>{' '}
+          (đóng gói sẵn 9.574 chữ viết offline).
         </p>
       </div>
 
@@ -202,11 +203,16 @@ export function WritingLabView() {
                     onClick={() => handleSelectSuggestion(item)}
                     className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition hover:bg-sky-50/70"
                   >
-                    <div className="flex min-w-0 items-baseline gap-2.5">
+                    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
                       <span className="font-hanzi text-xl font-bold text-slate-900">
                         {item.hanzi}
                       </span>
                       <span className="text-sm font-semibold text-sky-700">{item.pinyin}</span>
+                      {item.partOfSpeech && (
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                          {item.partOfSpeech}
+                        </span>
+                      )}
                       <span className="truncate text-sm text-slate-600">— {item.meaning}</span>
                     </div>
                     <span
@@ -258,13 +264,7 @@ export function WritingLabView() {
         <HanziWriterPanel
           text={activeWord.hanzi}
           pinyin={activeWord.pinyin}
-          meaning={
-            activeWord.meaning
-              ? activeWord.hskLevel
-                ? `${activeWord.meaning} (HSK ${activeWord.hskLevel})`
-                : activeWord.meaning
-              : undefined
-          }
+          meaning={formattedMeaning}
         />
 
         {activeWord.example ? (
@@ -297,9 +297,11 @@ export function WritingLabView() {
 
       {savedVocabs && savedVocabs.length > 0 && (
         <div className="space-y-2.5">
-          <h2 className="text-sm font-bold text-slate-700">Chọn nhanh từ trong Kho từ vựng</h2>
+          <h2 className="text-sm font-bold text-slate-700">
+            Chọn nhanh 10 từ gần nhất trong Kho
+          </h2>
           <div className="flex flex-wrap gap-2">
-            {savedVocabs.slice(0, 24).map((v) => (
+            {savedVocabs.slice(0, 10).map((v) => (
               <button
                 key={v.id}
                 type="button"
@@ -309,6 +311,7 @@ export function WritingLabView() {
                     hanzi: v.hanzi,
                     pinyin: v.pinyin,
                     meaning: v.meaning,
+                    partOfSpeech: v.meta.partOfSpeech,
                     example: v.meta.example,
                     exampleMeaning: v.meta.exampleMeaning,
                   });

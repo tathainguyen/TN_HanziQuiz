@@ -39,6 +39,7 @@ export function PickFromLibraryModal({
           hanzi: v.hanzi,
           pinyin: v.pinyin,
           meaning: v.meaning,
+          partOfSpeech: v.meta.partOfSpeech,
           sinoVietnamese: v.meta.sinoVietnamese,
         },
         query,
@@ -141,6 +142,11 @@ export function PickFromLibraryModal({
                         {item.hanzi}
                       </span>
                       <span className="text-xs font-semibold text-sky-700">{item.pinyin}</span>
+                      {item.meta.partOfSpeech && (
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                          {item.meta.partOfSpeech}
+                        </span>
+                      )}
                       <span className="text-sm text-slate-600">— {item.meaning}</span>
                     </div>
                   </div>

@@ -6,33 +6,12 @@ const STROKE_CACHE_PREFIX = 'tn_hanzi_stroke_v1_';
 const bucketMemoryCache = new Map<number, Promise<Record<string, CharacterJson> | null>>();
 const charMemoryCache = new Map<string, CharacterJson>();
 
-async function decodeMaybeGzippedBucket(res: Response): Promise<Record<string, CharacterJson> | null> {
-  try {
-    const buf = await res.arrayBuffer();
-    const bytes = new Uint8Array(buf);
-    if (bytes.length < 2) return null;
-
-    // Kiểm tra 2 byte đầu chuẩn gzip (0x1f 0x8b): tương thích cả khi server/browser đã tự giải nén
-    if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
-      if (typeof DecompressionStream === 'undefined') return null;
-      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-      const text = await new Response(stream).text();
-      return JSON.parse(text) as Record<string, CharacterJson>;
-    }
-
-    const text = new TextDecoder('utf-8').decode(bytes);
-    return JSON.parse(text) as Record<string, CharacterJson>;
-  } catch {
-    return null;
-  }
-}
-
 async function loadBucket(bucketIndex: number): Promise<Record<string, CharacterJson> | null> {
   const cachedPromise = bucketMemoryCache.get(bucketIndex);
   if (cachedPromise) return cachedPromise;
 
   const loader = (async (): Promise<Record<string, CharacterJson> | null> => {
-    // 1. Trong Electron PC (file://): đọc trực tiếp qua IPC tránh hạn chế fetch file://
+    // 1. Trên Windows PC Electron (file://): đọc trực tiếp file JSON thuần qua IPC
     if (typeof window !== 'undefined' && window.electronApp?.readStrokeBucket) {
       try {
         const data = await window.electronApp.readStrokeBucket(bucketIndex);
@@ -40,20 +19,20 @@ async function loadBucket(bucketIndex: number): Promise<Record<string, Character
           return data as Record<string, CharacterJson>;
         }
       } catch {
-        // fallback xuống fetch / CDN
+        // fallback xuống fetch
       }
     }
 
-    // 2. Trong Web / PWA / Capacitor Android (https://localhost): tải file .json.gz nội bộ đóng gói sẵn
-    const filename = `b${String(bucketIndex).padStart(2, '0')}.json.gz`;
+    // 2. Trên Android APK (https://localhost): tải trực tiếp file JSON thuần (không .gz, không cần DecompressionStream)
+    const filename = `b${String(bucketIndex).padStart(2, '0')}.json`;
     const urls = [`./data/strokes/${filename}`, `/data/strokes/${filename}`];
 
     for (const url of urls) {
       try {
         const res = await fetch(url);
         if (!res.ok) continue;
-        const parsed = await decodeMaybeGzippedBucket(res);
-        if (parsed) return parsed;
+        const parsed = (await res.json()) as Record<string, CharacterJson>;
+        if (parsed && typeof parsed === 'object') return parsed;
       } catch {
         // thử url tiếp theo
       }
@@ -71,14 +50,14 @@ async function loadBucket(bucketIndex: number): Promise<Record<string, Character
 }
 
 /**
- * Tải dữ liệu nét chữ Hán (ưu tiên bộ 9.574 chữ nén offline đóng gói sẵn trong app,
- * dự phòng cache localStorage và CDN cho chữ cực hiếm).
+ * Tải dữ liệu nét chữ Hán (ưu tiên bộ 9.574 chữ JSON thuần đóng gói sẵn trong PC .exe & Android .apk,
+ * dự phòng cache localStorage và CDN cho chữ cực hiếm ngoài bảng 9.574 chữ).
  */
 export async function loadHanziStrokeData(char: string): Promise<CharacterJson> {
   const existing = charMemoryCache.get(char);
   if (existing) return existing;
 
-  // 1. Thử lấy từ 32 bucket nén offline (~9.574 chữ Hán đóng gói sẵn)
+  // 1. Lấy từ 32 gói JSON thuần offline (~9.574 chữ Hán đóng gói sẵn)
   const bucketIdx = char.charCodeAt(0) % BUCKET_COUNT;
   const bucket = await loadBucket(bucketIdx);
   if (bucket && bucket[char]) {
@@ -86,7 +65,7 @@ export async function loadHanziStrokeData(char: string): Promise<CharacterJson> 
     return bucket[char];
   }
 
-  // 2. Dự phòng cache localStorage (nếu đã tải chữ hiếm trước đó)
+  // 2. Dự phòng cache localStorage (nếu đã tải chữ cực hiếm trước đó)
   const key = `${STROKE_CACHE_PREFIX}${char}`;
   try {
     const cached = window.localStorage.getItem(key);
@@ -99,7 +78,7 @@ export async function loadHanziStrokeData(char: string): Promise<CharacterJson> 
     // ignore storage read error
   }
 
-  // 3. Dự phòng cuối cùng: tải từ CDN hanzi-writer-data
+  // 3. Dự phòng cuối cùng: tải từ CDN hanzi-writer-data cho chữ cực hiếm
   const remoteData = (await HanziWriter.loadCharacterData(char)) as CharacterJson;
   charMemoryCache.set(char, remoteData);
   try {

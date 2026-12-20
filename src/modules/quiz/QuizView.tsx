@@ -656,12 +656,16 @@ export function QuizView({
                     {currentQuestion.vocab.hanzi}
                   </span>
                   <span className="font-semibold text-sky-700">{currentQuestion.vocab.pinyin}</span>
+                  {currentQuestion.vocab.meta.partOfSpeech && (
+                    <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                      {currentQuestion.vocab.meta.partOfSpeech}
+                    </span>
+                  )}
                   <span className="text-slate-700">— {currentQuestion.vocab.meaning}</span>
                 </div>
-                {currentQuestion.vocab.meta.sinoVietnamese && (
-                  <p className="text-xs text-slate-400">
-                    Hán Việt:{' '}
-                    <span className="uppercase">{currentQuestion.vocab.meta.sinoVietnamese}</span>
+                {currentQuestion.vocab.meta.notes && (
+                  <p className="text-xs text-slate-500">
+                    Ghi chú: {currentQuestion.vocab.meta.notes}
                   </p>
                 )}
               </div>

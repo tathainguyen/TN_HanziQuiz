@@ -2,7 +2,6 @@ const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const zlib = require('node:zlib');
 
 // Đảm bảo chỉ chạy 1 cửa sổ ứng dụng cùng lúc
 const gotLock = app.requestSingleInstanceLock();
@@ -12,15 +11,17 @@ if (!gotLock) {
 
 let mainWindow = null;
 
-async function fetchBufferWithTimeout(url, timeoutMs = 6000) {
+const BROWSER_USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+
+async function fetchBufferWithTimeout(url, timeoutMs = 7000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(url, {
       signal: controller.signal,
       headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        'User-Agent': BROWSER_USER_AGENT,
         Accept: 'audio/mpeg, audio/*;q=0.9, */*;q=0.8',
       },
     });
@@ -32,6 +33,28 @@ async function fetchBufferWithTimeout(url, timeoutMs = 6000) {
       return null;
     }
     return Buffer.from(arrayBuffer);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchJsonWithTimeout(url, timeoutMs = 7000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        'User-Agent': BROWSER_USER_AGENT,
+        Accept: 'application/json, text/plain, */*',
+      },
+    });
+    if (!response.ok) return null;
+    const text = await response.text();
+    if (!text) return null;
+    return JSON.parse(text);
   } catch {
     return null;
   } finally {
@@ -83,12 +106,12 @@ async function getChineseAudioDataUrl(rawText) {
 }
 
 /**
- * Đọc bucket nét chữ Hán nén gzip đóng gói sẵn trong dist/data/strokes/ (tránh lỗi fetch file:// trong Electron).
+ * Đọc gói nét chữ Hán JSON thuần đóng gói sẵn trong dist/data/strokes/ (tránh hạn chế fetch file:// trong Electron).
  */
 async function readStrokeBucket(bucketIndex) {
   const idx = Number(bucketIndex);
   if (!Number.isInteger(idx) || idx < 0 || idx >= 32) return null;
-  const filename = `b${String(idx).padStart(2, '0')}.json.gz`;
+  const filename = `b${String(idx).padStart(2, '0')}.json`;
   const candidates = [
     path.join(__dirname, '..', 'dist', 'data', 'strokes', filename),
     path.join(__dirname, '..', 'public', 'data', 'strokes', filename),
@@ -96,8 +119,7 @@ async function readStrokeBucket(bucketIndex) {
 
   for (const filePath of candidates) {
     try {
-      const gzBuffer = await fs.readFile(filePath);
-      const jsonText = zlib.gunzipSync(gzBuffer).toString('utf8');
+      const jsonText = await fs.readFile(filePath, 'utf8');
       return JSON.parse(jsonText);
     } catch {
       // Thử đường dẫn tiếp theo
@@ -106,121 +128,116 @@ async function readStrokeBucket(bucketIndex) {
   return null;
 }
 
+function parseGoogleTranslateArray(data) {
+  if (!Array.isArray(data) || !Array.isArray(data[0])) return null;
+  const translated = data[0]
+    .map((seg) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
+    .join('')
+    .trim();
+  return translated || null;
+}
+
 /**
- * Đọc file từ điển HSK 3.0 Cấp 1-4 nén gzip đóng gói sẵn (tránh lỗi fetch file:// trong Electron).
+ * Dịch sang tiếng Việt (đồng bộ thuật toán dự phòng y hệt bản Android):
+ *  1) Google Translate (client=gtx)
+ *  2) Thử lại Google Translate (client=webapp)
+ *  3) Dự phòng MyMemory API
  */
-async function readHskDictionary() {
-  const candidates = [
-    path.join(__dirname, '..', 'dist', 'data', 'hsk3-1-4.json.gz'),
-    path.join(__dirname, '..', 'public', 'data', 'hsk3-1-4.json.gz'),
+async function translateToVi(rawText, sourceLang = 'zh-CN') {
+  const text = String(rawText || '').trim().slice(0, 180);
+  if (!text) return null;
+  const sl = sourceLang === 'en' ? 'en' : 'zh-CN';
+  const encoded = encodeURIComponent(text);
+
+  const googleUrls = [
+    `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=vi&dt=t&q=${encoded}`,
+    `https://translate.googleapis.com/translate_a/single?client=dict-chrome-ex&sl=${sl}&tl=vi&dt=t&q=${encoded}`,
   ];
 
-  for (const filePath of candidates) {
-    try {
-      const gzBuffer = await fs.readFile(filePath);
-      const jsonText = zlib.gunzipSync(gzBuffer).toString('utf8');
-      return JSON.parse(jsonText);
-    } catch {
-      // Thử đường dẫn tiếp theo
+  for (const url of googleUrls) {
+    const data = await fetchJsonWithTimeout(url, 7000);
+    const translated = parseGoogleTranslateArray(data);
+    if (translated && translated.toLowerCase() !== text.toLowerCase()) {
+      return translated;
     }
   }
+
+  // Dự phòng MyMemory nếu Google Translate bị giới hạn tạm thời
+  const mmUrl = `https://api.mymemory.translated.net/get?q=${encoded}&langpair=${sl}|vi`;
+  const mmData = await fetchJsonWithTimeout(mmUrl, 7000);
+  const mmText =
+    typeof mmData?.responseData?.translatedText === 'string'
+      ? mmData.responseData.translatedText.trim()
+      : '';
+  if (
+    mmText &&
+    !mmText.toUpperCase().includes('MYMEMORY WARNING') &&
+    mmText.toLowerCase() !== text.toLowerCase()
+  ) {
+    return mmText;
+  }
+
   return null;
 }
 
 /**
- * Dịch nhanh Trung -> Việt dự phòng cho từ hiếm hoặc câu ví dụ.
- */
-async function translateZhToVi(rawText) {
-  const text = String(rawText || '').trim().slice(0, 160);
-  if (!text) return null;
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
-  try {
-    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=vi&dt=t&q=${encodeURIComponent(text)}`;
-    const response = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-      },
-    });
-    if (!response.ok) return null;
-    const data = await response.json();
-    if (!Array.isArray(data) || !Array.isArray(data[0])) return null;
-    const translated = data[0]
-      .map((seg) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
-      .join('')
-      .trim();
-    return translated || null;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/**
- * Tìm câu ví dụ tiếng Trung tự nhiên từ kho mở Tatoeba + bản dịch tiếng Việt.
+ * Tìm câu ví dụ tiếng Trung tự nhiên từ kho mở Tatoeba + bản dịch tiếng Việt
+ * (ưu tiên bản dịch Việt sẵn -> dịch Trung->Việt -> dự phòng dịch từ bản tiếng Anh Tatoeba).
  */
 async function fetchTatoebaExample(rawHanzi) {
   const hanzi = String(rawHanzi || '').trim().slice(0, 40);
   if (!hanzi) return null;
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 6000);
-  try {
-    const url = `https://tatoeba.org/en/api_v0/search?from=cmn&query=${encodeURIComponent(hanzi)}&sort=relevance`;
-    const response = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-      },
-    });
-    if (!response.ok) return null;
-    const data = await response.json();
-    const results = Array.isArray(data?.results) ? data.results : [];
-    if (results.length === 0) return null;
+  const url = `https://tatoeba.org/en/api_v0/search?from=cmn&query=${encodeURIComponent(hanzi)}&sort=relevance`;
+  const data = await fetchJsonWithTimeout(url, 7500);
+  const results = Array.isArray(data?.results) ? data.results : [];
+  if (results.length === 0) return null;
 
-    // Ưu tiên câu hoàn chỉnh độ dài 5–22 chữ chứa đúng từ đang tìm
-    const candidates = results.filter(
-      (item) => typeof item?.text === 'string' && item.text.includes(hanzi),
-    );
-    const pool = candidates.length > 0 ? candidates : results;
+  const candidates = results.filter(
+    (item) => typeof item?.text === 'string' && item.text.includes(hanzi),
+  );
+  const pool = candidates.length > 0 ? candidates : results;
 
-    const scored = pool
-      .filter((item) => typeof item?.text === 'string' && item.text.trim().length >= 4)
-      .map((item) => {
-        const text = item.text.trim();
-        const len = text.length;
-        let score = 0;
-        if (len >= 5 && len <= 18) score += 50;
-        else if (len > 18 && len <= 26) score += 25;
-        else score -= Math.abs(len - 12);
+  const scored = pool
+    .filter((item) => typeof item?.text === 'string' && item.text.trim().length >= 4)
+    .map((item) => {
+      const text = item.text.trim();
+      const len = text.length;
+      let score = 0;
+      if (len >= 5 && len <= 18) score += 50;
+      else if (len > 18 && len <= 26) score += 25;
+      else score -= Math.abs(len - 12);
 
-        const flatTrans = Array.isArray(item.translations) ? item.translations.flat() : [];
-        const viTrans = flatTrans.find(
-          (t) => t && t.lang === 'vie' && typeof t.text === 'string' && t.text.trim(),
-        );
-        if (viTrans) score += 30;
-        return { text, viText: viTrans ? viTrans.text.trim() : null, score };
-      })
-      .sort((a, b) => b.score - a.score);
+      const flatTrans = Array.isArray(item.translations) ? item.translations.flat() : [];
+      const viTrans = flatTrans.find(
+        (t) => t && t.lang === 'vie' && typeof t.text === 'string' && t.text.trim(),
+      );
+      const enTrans = flatTrans.find(
+        (t) => t && t.lang === 'eng' && typeof t.text === 'string' && t.text.trim(),
+      );
+      if (viTrans) score += 35;
+      else if (enTrans) score += 10;
+      return {
+        text,
+        viText: viTrans ? viTrans.text.trim() : null,
+        enText: enTrans ? enTrans.text.trim() : null,
+        score,
+      };
+    })
+    .sort((a, b) => b.score - a.score);
 
-    const best = scored[0];
-    if (!best) return null;
+  const best = scored[0];
+  if (!best) return null;
 
-    const exampleMeaning = best.viText || (await translateZhToVi(best.text)) || undefined;
-    return {
-      example: best.text,
-      exampleMeaning,
-    };
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
+  let exampleMeaning = best.viText || (await translateToVi(best.text, 'zh-CN'));
+  if (!exampleMeaning && best.enText) {
+    exampleMeaning = await translateToVi(best.enText, 'en');
   }
+
+  return {
+    example: best.text,
+    exampleMeaning: exampleMeaning || undefined,
+  };
 }
 
 ipcMain.handle('tts:fetch-chinese-audio', async (_event, text) => {
@@ -231,12 +248,8 @@ ipcMain.handle('hanzi:read-stroke-bucket', async (_event, bucketIndex) => {
   return readStrokeBucket(bucketIndex);
 });
 
-ipcMain.handle('dict:read-hsk3-dictionary', async () => {
-  return readHskDictionary();
-});
-
 ipcMain.handle('dict:translate-zh-vi', async (_event, text) => {
-  return translateZhToVi(text);
+  return translateToVi(text, 'zh-CN');
 });
 
 ipcMain.handle('dict:fetch-tatoeba-example', async (_event, hanzi) => {

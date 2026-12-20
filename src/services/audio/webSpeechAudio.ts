@@ -56,6 +56,14 @@ async function fetchAndroidMp3DataUrl(text: string): Promise<string | null> {
       });
 
       if (response.status >= 200 && response.status < 300 && typeof response.data === 'string') {
+        const headers = response.headers ?? {};
+        const contentTypeEntry = Object.entries(headers).find(
+          ([k]) => k.toLowerCase() === 'content-type',
+        );
+        const contentType = String(contentTypeEntry?.[1] ?? '').toLowerCase();
+        if (contentType && !contentType.includes('audio') && !contentType.includes('octet-stream')) {
+          continue;
+        }
         const cleanBase64 = response.data.replace(/\s+/g, '');
         if (cleanBase64.length > 500) {
           return `data:audio/mpeg;base64,${cleanBase64}`;
