@@ -14,9 +14,14 @@ import {
 } from '../../../core/utils/chinese';
 import {
   autoFillVocabFields,
+  fetchOnlineExampleSentence,
   searchDictionarySuggestions,
   type DictionaryMatch,
 } from '../../../services/dictionary/autoFillService';
+import {
+  ensureHsk3DictionaryLoaded,
+  subscribeHsk3Dictionary,
+} from '../../../services/dictionary/hsk3Loader';
 import { db } from '../../../services/storage/db';
 import { Modal } from '../../../shared/components/Modal';
 
@@ -51,7 +56,9 @@ export function VocabFormModal({
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [autoFilling, setAutoFilling] = useState(false);
   const [autoFillNotice, setAutoFillNotice] = useState<string | null>(null);
+  const [dictVersion, setDictVersion] = useState(0);
   const suggestBoxRef = useRef<HTMLDivElement | null>(null);
+  const fetchTokenRef = useRef(0);
 
   const existingVocabs = useLiveQuery(async () => {
     if (!open) return [];
@@ -60,7 +67,14 @@ export function VocabFormModal({
   }, [open]);
 
   useEffect(() => {
+    if (!open) return;
+    void ensureHsk3DictionaryLoaded();
+    return subscribeHsk3Dictionary(() => setDictVersion((v) => v + 1));
+  }, [open]);
+
+  useEffect(() => {
     if (open) {
+      fetchTokenRef.current += 1;
       setHanzi(editingItem?.hanzi ?? '');
       setPinyin(editingItem?.pinyin ?? '');
       setMeaning(editingItem?.meaning ?? '');
@@ -69,6 +83,7 @@ export function VocabFormModal({
       setExampleMeaning(editingItem?.meta.exampleMeaning ?? '');
       setNotes(editingItem?.meta.notes ?? '');
       setSuggestOpen(false);
+      setAutoFilling(false);
       setAutoFillNotice(null);
       if (editingItem) {
         setSelectedDeckIds(getVocabDeckIds(editingItem));
@@ -90,29 +105,46 @@ export function VocabFormModal({
 
   const suggestions = useMemo(() => {
     if (!hanzi.trim()) return [];
-    return searchDictionarySuggestions(hanzi, existingVocabs ?? [], 8);
-  }, [hanzi, existingVocabs]);
+    void dictVersion;
+    return searchDictionarySuggestions(hanzi, existingVocabs ?? [], 10);
+  }, [hanzi, existingVocabs, dictVersion]);
 
   const handleSelectSuggestion = (item: DictionaryMatch) => {
+    const myToken = ++fetchTokenRef.current;
     setHanzi(item.hanzi);
     setPinyin(item.pinyin || autoGeneratePinyin(item.hanzi));
     setMeaning(item.meaning);
-    if (item.sinoVietnamese) setSinoVietnamese(item.sinoVietnamese);
-    if (item.example) setExample(item.example);
-    if (item.exampleMeaning) setExampleMeaning(item.exampleMeaning);
+    setSinoVietnamese(item.sinoVietnamese ?? '');
+    setExample(item.example ?? '');
+    setExampleMeaning(item.exampleMeaning ?? '');
     setSuggestOpen(false);
-    setAutoFillNotice(
-      item.example
-        ? 'Đã điền đầy đủ Chữ Hán, Pinyin, Nghĩa và Câu ví dụ!'
-        : 'Đã điền Chữ Hán, Pinyin và Nghĩa tiếng Việt!',
-    );
+
+    if (item.example) {
+      setAutoFillNotice('Đã điền đầy đủ Chữ Hán, Pinyin, Nghĩa và Câu ví dụ!');
+      return;
+    }
+
+    // Nếu là từ trong HSK 3.0 chưa có sẵn ví dụ offline -> tự tìm thêm câu ví dụ khi có mạng
+    setAutoFillNotice('Đã điền Chữ Hán, Pinyin & Nghĩa (đang tìm thêm câu ví dụ online...)');
+    void fetchOnlineExampleSentence(item.hanzi).then((res) => {
+      if (fetchTokenRef.current !== myToken) return;
+      if (res?.example) {
+        setExample((prev) => (prev.trim() ? prev : res.example));
+        if (res.exampleMeaning) {
+          setExampleMeaning((prev) => (prev.trim() ? prev : res.exampleMeaning!));
+        }
+        setAutoFillNotice('Đã điền đầy đủ Chữ Hán, Pinyin, Nghĩa và Câu ví dụ!');
+      } else {
+        setAutoFillNotice('Đã điền Chữ Hán, Pinyin và Nghĩa từ bộ HSK 3.0.');
+      }
+    });
   };
 
   const handleHanziChange = (val: string) => {
+    fetchTokenRef.current += 1;
     setHanzi(val);
     setSuggestOpen(true);
     setAutoFillNotice(null);
-    // Chỉ tự điền nhanh Pinyin khi người dùng nhập trực tiếp chữ Hán
     if (!editingItem && !pinyin.trim() && extractHanziChars(val).length > 0) {
       const auto = autoGeneratePinyin(val);
       if (auto) setPinyin(auto);
@@ -129,26 +161,41 @@ export function VocabFormModal({
       return;
     }
 
+    const myToken = ++fetchTokenRef.current;
     setAutoFilling(true);
     setAutoFillNotice(null);
     setSuggestOpen(false);
     try {
-      const res = await autoFillVocabFields(trimmed, existingVocabs ?? []);
+      const res = await autoFillVocabFields(trimmed, existingVocabs ?? [], {
+        fetchExampleOnline: true,
+      });
+      if (fetchTokenRef.current !== myToken) return;
+
       if (res.pinyin) setPinyin(res.pinyin);
       if (res.meaning) setMeaning(res.meaning);
       if (res.sinoVietnamese) setSinoVietnamese(res.sinoVietnamese);
       if (res.example) setExample(res.example);
       if (res.exampleMeaning) setExampleMeaning(res.exampleMeaning);
 
-      if (res.source === 'dict' || res.source === 'library') {
-        setAutoFillNotice('Đã tự điền đầy đủ Pinyin, Nghĩa, Hán Việt và Câu ví dụ!');
+      if (res.example) {
+        setAutoFillNotice(
+          res.fetchedOnlineExample
+            ? 'Đã tự điền đầy đủ Pinyin, Nghĩa và Câu ví dụ (lấy tự động qua Internet)!'
+            : 'Đã tự điền đầy đủ Pinyin, Nghĩa và Câu ví dụ!',
+        );
+      } else if (res.source === 'dict' || res.source === 'library') {
+        setAutoFillNotice('Đã tự điền Pinyin và Nghĩa từ bộ HSK 3.0 (bạn có thể tự nhập thêm ví dụ).');
       } else if (res.source === 'online') {
-        setAutoFillNotice('Đã tự điền Pinyin và dịch nhanh Nghĩa tiếng Việt (từ ngoài HSK).');
+        setAutoFillNotice('Đã tự điền Pinyin và dịch Nghĩa tiếng Việt (từ ngoài HSK 1–4).');
       } else {
-        setAutoFillNotice('Đã tự điền Pinyin (chưa có nghĩa trong từ điển — kiểm tra mạng hoặc tự nhập nghĩa).');
+        setAutoFillNotice(
+          'Đã tự điền Pinyin (chưa có nghĩa trong từ điển — kiểm tra mạng hoặc nhập tay).',
+        );
       }
     } finally {
-      setAutoFilling(false);
+      if (fetchTokenRef.current === myToken) {
+        setAutoFilling(false);
+      }
     }
   };
 
@@ -199,7 +246,7 @@ export function VocabFormModal({
       open={open}
       onClose={onClose}
       title={editingItem ? 'Sửa từ vựng' : 'Thêm từ vựng mới'}
-      subtitle="Nhập chữ Hán, Pinyin (ni hao) hoặc nghĩa Việt (xin chào) để hiện gợi ý và tự điền trọn bộ"
+      subtitle="Gợi ý chuẩn HSK 3.0 Cấp 1–4 (~3.200 từ): gõ Chữ Hán, Pinyin hoặc Nghĩa Việt — hoặc nhập tay tự do"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -221,7 +268,7 @@ export function VocabFormModal({
             />
 
             {suggestOpen && suggestions.length > 0 && (
-              <div className="absolute inset-x-0 top-full z-40 mt-1 max-h-56 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl">
+              <div className="absolute inset-x-0 top-full z-40 mt-1 max-h-60 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl">
                 {suggestions.map((item) => (
                   <button
                     key={`${item.source}-${item.hanzi}`}
@@ -242,7 +289,9 @@ export function VocabFormModal({
                       className={`inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
                         item.source === 'library'
                           ? 'bg-sky-50 text-sky-700'
-                          : 'bg-emerald-50 text-emerald-700'
+                          : item.example
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-slate-100 text-slate-600'
                       }`}
                     >
                       {item.source === 'library' ? (
@@ -250,10 +299,12 @@ export function VocabFormModal({
                           <BookMarked className="h-2.5 w-2.5" />
                           Kho
                         </>
+                      ) : item.hskLevel ? (
+                        `HSK ${item.hskLevel}`
                       ) : (
                         <>
                           <Sparkles className="h-2.5 w-2.5" />
-                          Đủ VD
+                          HSK
                         </>
                       )}
                     </span>
@@ -270,7 +321,7 @@ export function VocabFormModal({
                 type="button"
                 onClick={() => void handleFullAutoFill()}
                 disabled={!hanzi.trim() || autoFilling}
-                title="Tự động điền Pinyin, Nghĩa tiếng Việt, Hán Việt và Câu ví dụ"
+                title="Tự động điền Pinyin, Nghĩa tiếng Việt và Câu ví dụ"
                 className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-100 disabled:opacity-40"
               >
                 {autoFilling ? (

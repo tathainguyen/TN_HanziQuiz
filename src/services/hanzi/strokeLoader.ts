@@ -6,11 +6,21 @@ const STROKE_CACHE_PREFIX = 'tn_hanzi_stroke_v1_';
 const bucketMemoryCache = new Map<number, Promise<Record<string, CharacterJson> | null>>();
 const charMemoryCache = new Map<string, CharacterJson>();
 
-async function gunzipBlobToJson(blob: Blob): Promise<Record<string, CharacterJson> | null> {
-  if (typeof DecompressionStream === 'undefined') return null;
+async function decodeMaybeGzippedBucket(res: Response): Promise<Record<string, CharacterJson> | null> {
   try {
-    const stream = blob.stream().pipeThrough(new DecompressionStream('gzip'));
-    const text = await new Response(stream).text();
+    const buf = await res.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    if (bytes.length < 2) return null;
+
+    // Kiểm tra 2 byte đầu chuẩn gzip (0x1f 0x8b): tương thích cả khi server/browser đã tự giải nén
+    if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
+      if (typeof DecompressionStream === 'undefined') return null;
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+      const text = await new Response(stream).text();
+      return JSON.parse(text) as Record<string, CharacterJson>;
+    }
+
+    const text = new TextDecoder('utf-8').decode(bytes);
     return JSON.parse(text) as Record<string, CharacterJson>;
   } catch {
     return null;
@@ -42,8 +52,7 @@ async function loadBucket(bucketIndex: number): Promise<Record<string, Character
       try {
         const res = await fetch(url);
         if (!res.ok) continue;
-        const blob = await res.blob();
-        const parsed = await gunzipBlobToJson(blob);
+        const parsed = await decodeMaybeGzippedBucket(res);
         if (parsed) return parsed;
       } catch {
         // thử url tiếp theo

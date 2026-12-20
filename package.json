@@ -1,7 +1,7 @@
 {
   "name": "tn-hanzi-quiz",
   "private": true,
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Ứng dụng học từ vựng tiếng Trung trắc nghiệm đa chiều và xem/tập viết chữ Hán kiểu Hanzii",
   "author": "tathainguyen <tathainguyen686@gmail.com>",
   "type": "module",

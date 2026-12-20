@@ -9,6 +9,7 @@ import { WritingLabView } from './modules/hanzi-writer/WritingLabView';
 import { LibraryView } from './modules/library/LibraryView';
 import { QuizView } from './modules/quiz/QuizView';
 import { SettingsView } from './modules/settings/SettingsView';
+import { ensureHsk3DictionaryLoaded } from './services/dictionary/hsk3Loader';
 import { vocabRepository } from './services/storage/indexedDbRepository';
 
 type NavTab = 'library' | 'decks' | 'quiz' | 'writing' | 'settings';
@@ -97,6 +98,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    void ensureHsk3DictionaryLoaded();
     vocabRepository
       .ensureSeeded()
       .catch(() => {
@@ -167,7 +169,7 @@ export function App() {
           </span>
         </div>
         <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700">
-          v1.3
+          v1.4
         </span>
       </header>
 

@@ -24,7 +24,7 @@ import {
   type VocabItem,
 } from '../../core/models/vocab';
 import { useBackHandler } from '../../core/navigation/backNavigation';
-import { extractHanziChars, matchesVocabQuery } from '../../core/utils/chinese';
+import { autoGeneratePinyin, extractHanziChars, matchesVocabQuery } from '../../core/utils/chinese';
 import {
   SPEECH_RATE_PRESETS,
   audioProvider,
@@ -386,11 +386,19 @@ export function DecksView({ onStartQuizForDeck, onInspectHanzi }: DecksViewProps
                         </p>
                       )}
                       {item.meta.example && (
-                        <div className="mt-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs text-slate-600">
-                          <p>VD: {item.meta.example}</p>
-                          {item.meta.exampleMeaning && (
-                            <p className="mt-0.5 text-slate-500">{item.meta.exampleMeaning}</p>
-                          )}
+                        <div className="mt-2 flex items-start justify-between gap-2 rounded-xl border border-sky-100/80 bg-sky-50/40 px-3 py-2 text-xs">
+                          <div className="min-w-0 space-y-0.5">
+                            <p className="font-hanzi text-sm font-medium text-slate-800">
+                              {item.meta.example}
+                            </p>
+                            <p className="text-[11px] font-medium text-sky-700">
+                              {item.meta.examplePinyin || autoGeneratePinyin(item.meta.example)}
+                            </p>
+                            {item.meta.exampleMeaning && (
+                              <p className="text-slate-600">{item.meta.exampleMeaning}</p>
+                            )}
+                          </div>
+                          <SpeakButton text={item.meta.example} className="shrink-0" />
                         </div>
                       )}
                     </div>

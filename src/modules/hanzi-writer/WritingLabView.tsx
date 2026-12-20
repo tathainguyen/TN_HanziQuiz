@@ -1,13 +1,18 @@
-import { BookMarked, Search, Sparkles, X } from 'lucide-react';
+import { BookMarked, Loader2, Search, Sparkles, X } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { autoGeneratePinyin, extractHanziChars } from '../../core/utils/chinese';
 import {
+  fetchOnlineExampleSentence,
   lookupExactOffline,
   searchDictionarySuggestions,
   type DictionaryMatch,
 } from '../../services/dictionary/autoFillService';
-import { COMMON_HANZI_DICT } from '../../services/seed/commonHanziDict';
+import {
+  ensureHsk3DictionaryLoaded,
+  getLoadedHsk3Entries,
+  subscribeHsk3Dictionary,
+} from '../../services/dictionary/hsk3Loader';
 import { db } from '../../services/storage/db';
 import { SpeakButton } from '../../shared/components/SpeakButton';
 import { HanziWriterPanel } from './HanziWriterPanel';
@@ -16,6 +21,7 @@ interface ActiveWritingWord {
   hanzi: string;
   pinyin?: string;
   meaning?: string;
+  hskLevel?: number;
   example?: string;
   exampleMeaning?: string;
 }
@@ -23,19 +29,28 @@ interface ActiveWritingWord {
 export function WritingLabView() {
   const [inputText, setInputText] = useState('学习');
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [dictVersion, setDictVersion] = useState(0);
+  const [loadingExample, setLoadingExample] = useState(false);
   const [activeWord, setActiveWord] = useState<ActiveWritingWord>({
     hanzi: '学习',
     pinyin: 'xué xí',
     meaning: 'học tập',
+    hskLevel: 1,
     example: '我喜欢学习中文。',
     exampleMeaning: 'Tôi thích học tiếng Trung.',
   });
 
   const searchBoxRef = useRef<HTMLDivElement | null>(null);
+  const exampleTokenRef = useRef(0);
 
   const savedVocabs = useLiveQuery(async () => {
     const all = await db.vocabs.toArray();
     return all.filter((v) => !v.deletedAt).sort((a, b) => b.updatedAt - a.updatedAt);
+  }, []);
+
+  useEffect(() => {
+    void ensureHsk3DictionaryLoaded();
+    return subscribeHsk3Dictionary(() => setDictVersion((v) => v + 1));
   }, []);
 
   useEffect(() => {
@@ -48,16 +63,50 @@ export function WritingLabView() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const totalHskCount = useMemo(() => {
+    void dictVersion;
+    return getLoadedHsk3Entries().length;
+  }, [dictVersion]);
+
   const suggestions = useMemo<DictionaryMatch[]>(() => {
+    void dictVersion;
     return searchDictionarySuggestions(inputText, savedVocabs ?? [], 12);
-  }, [inputText, savedVocabs]);
+  }, [inputText, savedVocabs, dictVersion]);
+
+  const selectWordWithOptionalOnlineExample = (word: ActiveWritingWord) => {
+    const myToken = ++exampleTokenRef.current;
+    setActiveWord(word);
+    setLoadingExample(false);
+
+    // Nếu từ chưa có sẵn câu ví dụ offline -> tự tìm thêm câu ví dụ khi có mạng
+    if (!word.example && extractHanziChars(word.hanzi).length > 0) {
+      setLoadingExample(true);
+      void fetchOnlineExampleSentence(word.hanzi)
+        .then((res) => {
+          if (exampleTokenRef.current !== myToken) return;
+          if (res?.example) {
+            setActiveWord((prev) =>
+              prev.hanzi === word.hanzi
+                ? { ...prev, example: res.example, exampleMeaning: res.exampleMeaning }
+                : prev,
+            );
+          }
+        })
+        .finally(() => {
+          if (exampleTokenRef.current === myToken) {
+            setLoadingExample(false);
+          }
+        });
+    }
+  };
 
   const handleSelectSuggestion = (item: DictionaryMatch) => {
     setInputText(item.hanzi);
-    setActiveWord({
+    selectWordWithOptionalOnlineExample({
       hanzi: item.hanzi,
       pinyin: item.pinyin,
       meaning: item.meaning,
+      hskLevel: item.hskLevel,
       example: item.example,
       exampleMeaning: item.exampleMeaning,
     });
@@ -70,10 +119,11 @@ export function WritingLabView() {
 
     if (extractHanziChars(trimmed).length > 0) {
       const exact = lookupExactOffline(trimmed, savedVocabs ?? []);
-      setActiveWord({
+      selectWordWithOptionalOnlineExample({
         hanzi: trimmed,
         pinyin: exact?.pinyin ?? autoGeneratePinyin(trimmed),
         meaning: exact?.meaning,
+        hskLevel: exact?.hskLevel,
         example: exact?.example,
         exampleMeaning: exact?.exampleMeaning,
       });
@@ -93,7 +143,7 @@ export function WritingLabView() {
           Tra cứu & Tập viết chữ Hán
         </h1>
         <p className="mt-0.5 text-sm text-slate-500">
-          Tra cứu trên toàn bộ Kho từ vựng & {COMMON_HANZI_DICT.length}+ từ HSK tích hợp sẵn bằng <strong>Chữ Hán</strong>, <strong>Pinyin</strong> hoặc <strong>Nghĩa tiếng Việt</strong> (đóng gói sẵn 9.574 chữ viết offline).
+          Tra cứu trên toàn bộ Kho từ vựng & <strong>{totalHskCount.toLocaleString('vi-VN')} từ chuẩn HSK 3.0 (Cấp 1–4)</strong> bằng <strong>Chữ Hán</strong>, <strong>Pinyin</strong> hoặc <strong>Nghĩa tiếng Việt</strong> (đóng gói sẵn 9.574 chữ viết offline).
         </p>
       </div>
 
@@ -163,7 +213,7 @@ export function WritingLabView() {
                       className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
                         item.source === 'library'
                           ? 'bg-sky-50 text-sky-700'
-                          : 'bg-slate-100 text-slate-500'
+                          : 'bg-slate-100 text-slate-600'
                       }`}
                     >
                       {item.source === 'library' ? (
@@ -171,6 +221,8 @@ export function WritingLabView() {
                           <BookMarked className="h-3 w-3" />
                           Trong kho
                         </>
+                      ) : item.hskLevel ? (
+                        `HSK ${item.hskLevel}`
                       ) : (
                         <>
                           <Sparkles className="h-3 w-3" />
@@ -206,10 +258,16 @@ export function WritingLabView() {
         <HanziWriterPanel
           text={activeWord.hanzi}
           pinyin={activeWord.pinyin}
-          meaning={activeWord.meaning}
+          meaning={
+            activeWord.meaning
+              ? activeWord.hskLevel
+                ? `${activeWord.meaning} (HSK ${activeWord.hskLevel})`
+                : activeWord.meaning
+              : undefined
+          }
         />
 
-        {activeWord.example && (
+        {activeWord.example ? (
           <div className="rounded-xl border border-sky-100 bg-sky-50/50 p-3.5">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 space-y-1">
@@ -229,7 +287,12 @@ export function WritingLabView() {
               <SpeakButton text={activeWord.example} className="shrink-0" />
             </div>
           </div>
-        )}
+        ) : loadingExample ? (
+          <div className="flex items-center gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-500">
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-600" />
+            Đang tìm câu ví dụ minh họa...
+          </div>
+        ) : null}
       </div>
 
       {savedVocabs && savedVocabs.length > 0 && (
@@ -242,7 +305,7 @@ export function WritingLabView() {
                 type="button"
                 onClick={() => {
                   setInputText(v.hanzi);
-                  setActiveWord({
+                  selectWordWithOptionalOnlineExample({
                     hanzi: v.hanzi,
                     pinyin: v.pinyin,
                     meaning: v.meaning,

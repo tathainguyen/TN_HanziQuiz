@@ -1,6 +1,6 @@
 # 📘 TN HanziQuiz — Hồ Sơ Kiến Trúc, Tính Năng, Tối Ưu & Bài Học Kinh Nghiệm
 
-Tài liệu ghi chép toàn diện mọi chi tiết bên trong dự án **TN HanziQuiz (v1.3.0)** — từ công nghệ, thư viện, kiến trúc dữ liệu, các tính năng lớn đến từng chi tiết UX nhỏ, cách tối ưu đóng gói cho tới **toàn bộ các sự cố thực tế đã gặp và cách xử lý dứt điểm** — dùng làm tài liệu tham khảo cho các dự án ứng dụng đa nền tảng về sau.
+Tài liệu ghi chép toàn diện mọi chi tiết bên trong dự án **TN HanziQuiz (v1.4.0)** — từ công nghệ, thư viện, kiến trúc dữ liệu, các tính năng lớn đến từng chi tiết UX nhỏ, cách tối ưu đóng gói cho tới **toàn bộ các sự cố thực tế đã gặp và cách xử lý dứt điểm** — dùng làm tài liệu tham khảo cho các dự án ứng dụng đa nền tảng về sau.
 
 ---
 
@@ -40,6 +40,8 @@ Tài liệu ghi chép toàn diện mọi chi tiết bên trong dự án **TN Han
 | :--- | :--- |
 | **hanzi-writer** (`3.7`) + **hanzi-writer-data** *(devDep)* | Animation nét chữ & tập viết chấm nét. Bộ `hanzi-writer-data` (9.574 chữ) được script `build-stroke-buckets.mjs` nén thành **32 file `.json.gz` (~11.9 MB)** tự động khi build để đóng gói offline 100% mà không làm nặng repo Git. |
 | **pinyin-pro** (`3.26`) | Tự động sinh Pinyin có dấu từ bất kỳ chữ Hán, từ ghép hay câu ví dụ nào hoàn toàn offline. |
+| **HSK 3.0 Cấp 1–4 (`public/data/hsk3-1-4.json.gz`)** | Bộ từ điển chuẩn HSK 3.0 Cấp 1–4 (**3.181 từ** từ nguồn mở MIT `complete-hsk-vocabulary` đã lọc họ tên/dị thể và chuẩn hóa nghĩa tiếng Việt), nén gzip chỉ **58.9 KB**; kết hợp với 254 từ cốt lõi biên soạn tay thành ~3.189 mục tra cứu offline < 1ms. |
+| **Tatoeba API** *(online)* | Tự động lấy câu ví dụ tiếng Trung ngắn gọn (5–22 chữ) cho các từ HSK 3.0 chưa có sẵn ví dụ offline (qua Electron IPC trên PC và `CapacitorHttp` trên Android, kèm dịch tiếng Việt nếu Tatoeba chưa có bản dịch Việt). |
 
 ### 2.4. Đóng gói đa nền tảng & CI/CD
 | Công cụ / Thư viện | Vai trò |
@@ -95,10 +97,10 @@ Tài liệu ghi chép toàn diện mọi chi tiết bên trong dự án **TN Han
 
 ### 4.1. Kho từ vựng (`LibraryView`)
 - Lưu trữ tập trung toàn bộ từ, tìm kiếm không dấu đa ngôn ngữ (`normalizeSearchText`: xử lý dấu tiếng Việt `đ→d`, dấu thanh Pinyin, gõ liền không cách `nihao`/`xuexi`).
-- Lọc theo Bộ từ / Chưa gắn bộ; hiển thị badge các bộ chứa từ, tỷ lệ % chính xác, ví dụ kèm nghĩa, nút loa, nút Xem/Tập viết.
+- Lọc theo Bộ từ / Chưa gắn bộ; hiển thị badge các bộ chứa từ, tỷ lệ % chính xác, nút loa đọc từ, nút Xem/Tập viết và **hộp Câu ví dụ kèm Pinyin tự động + Nghĩa + nút loa nghe ngay câu ví dụ** (có ở cả Kho từ vựng lẫn Bộ từ).
 - **Form Thêm/Sửa từ thông minh (`VocabFormModal`):**
-  - Gõ Chữ Hán, Pinyin hoặc Nghĩa tiếng Việt ngay vào ô đầu tiên → hiện **dropdown gợi ý trực tiếp** (từ Kho + từ điển HSK tích hợp); bấm chọn sẽ **tự điền đủ cả 6 trường** (`Chữ Hán`, `Pinyin`, `Nghĩa`, `Hán Việt`, `Câu ví dụ`, `Nghĩa câu ví dụ`).
-  - Nút **"Tự điền tất cả"**: tra từ điển HSK offline trước (điền đầy đủ cả câu ví dụ + bản dịch), nếu gặp từ hiếm ngoài HSK sẽ tự sinh Pinyin (`pinyin-pro`) và dịch nhanh Nghĩa tiếng Việt online (qua Electron IPC / `CapacitorHttp` không bị CORS).
+  - Gõ Chữ Hán, Pinyin hoặc Nghĩa tiếng Việt ngay vào ô đầu tiên → hiện **dropdown gợi ý trực tiếp từ ~3.189 từ chuẩn HSK 3.0 (Cấp 1–4)** + Kho từ (hiển thị nhãn `HSK 1..4` / `Kho`).
+  - Chọn gợi ý hoặc bấm **"Tự điền tất cả"**: điền ngay Pinyin, Nghĩa tiếng Việt, Hán Việt từ bộ offline; nếu có Internet và từ chưa có sẵn câu ví dụ thì tự động tìm câu ví dụ Tatoeba + dịch sang tiếng Việt; gặp từ hiếm ngoài HSK 1–4 tự dịch nghĩa online (vẫn giữ 100% nhập tay tự do).
   - Tự chuyển Pinyin dạng số (`ni3 hao3`, `lv4`) sang dấu thanh điệu chuẩn (`nǐ hǎo`, `lǜ`); hiển thị preview Pinyin tự động ngay dưới ô nhập Câu ví dụ.
 - **Nhập hàng loạt (`BulkImportModal`):** Dán 20+ từ từ Excel/Notepad (tự nhận `Tab`/`|`/`:`/`;`/`,`, bỏ header, hỗ trợ 2 cột tự sinh Pinyin hoặc 3–4 cột) kèm bảng xem trước.
 
@@ -157,6 +159,7 @@ Tài liệu ghi chép toàn diện mọi chi tiết bên trong dự án **TN Han
 | **7** | `electron-builder` báo lỗi `macro target is not defined` | `${target}` không hợp lệ ở cấp `win.artifactName`. | Khai báo `artifactName` riêng trong block `portable`. |
 | **8** | GitHub Actions build Android lỗi 2 lần liên tiếp | (a) `android-actions/setup-android@v3` gọi `sdkmanager tools` đã bị Google xóa; (b) Capacitor CLI v9 đòi `Node.js >= 24`. | Dùng trực tiếp `sdkmanager` cài sẵn trên `ubuntu-latest`, nâng `node-version: 24` và tăng Gradle heap `-Xmx2048m`. |
 | **9** | Bấm **Xuất JSON** trên bản Android `.apk` hiện báo thành công nhưng không có file trong máy | Android WebView mặc định bỏ qua link tải `<a href="blob:..." download>` của trình duyệt Web. | Dùng `@capacitor/filesystem` ghi file thật vào `Documents/TN_HanziQuiz` + `Cache` rồi mở bảng Chia sẻ gốc `@capacitor/share` (qua `FileProvider`), kèm nút **Sao chép / Dán mã JSON**. |
+| **10** | Nạp file `.json.gz` từ `public/data/` bị lỗi giải nén trên Web/Vite | Web server phục vụ `.json.gz` kèm header `Content-Encoding: gzip` khiến trình duyệt tự giải nén trước; JS gọi tiếp `DecompressionStream('gzip')` gây lỗi giải nén trùng. | Kiểm tra **2 byte đầu chuẩn gzip (`0x1F 0x8B`)**: còn nén thì chạy `DecompressionStream('gzip')`, đã giải nén sẵn thì `TextDecoder` → `JSON.parse` trực tiếp. |
 
 ---
 

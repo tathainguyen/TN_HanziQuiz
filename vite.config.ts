@@ -38,10 +38,10 @@ export default defineConfig({
               globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
               runtimeCaching: [
                 {
-                  urlPattern: /\/data\/strokes\/.*\.json\.gz$/i,
+                  urlPattern: /\/data\/.*\.json\.gz$/i,
                   handler: 'CacheFirst',
                   options: {
-                    cacheName: 'hanzi-stroke-buckets-v1',
+                    cacheName: 'hanzi-offline-data-v1',
                     expiration: {
                       maxEntries: 64,
                       maxAgeSeconds: 60 * 60 * 24 * 365,
