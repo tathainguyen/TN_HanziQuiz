@@ -49,6 +49,7 @@ Tài liệu ghi chép toàn diện mọi chi tiết bên trong dự án **TN Han
 | **@capacitor/core**, **@capacitor/cli**, **@capacitor/android** (`9.2`) | Đóng gói dự án Android native (Gradle 9.8 / AGP 9.4 / Java 21); dùng `CapacitorHttp` sẵn có trong core để tải MP3 & dịch nghĩa vượt qua CORS không cần cài plugin HTTP ngoài. |
 | **@capacitor-community/text-to-speech** (`9.0`) | Bộ đọc Native Android TTS dùng làm lớp dự phòng khi mất mạng hoàn toàn với từ chưa từng cache. |
 | **@capacitor/app** (`9.0`) | Bắt sự kiện nút Quay lại (Back button / vuốt Back) trên Android. |
+| **@capacitor/filesystem** + **@capacitor/share** (`9.0`) | Ghi file JSON sao lưu thật vào `Documents/TN_HanziQuiz` & `Cache` và mở bảng Chia sẻ gốc của Android (Zalo, Drive, Files...) thay cho link tải `blob:` vốn bị Android WebView chặn. |
 | **GitHub Actions** (`release.yml`) | Build song song Windows Portable `.exe` & Android `.apk` và phát hành tự động lên GitHub Releases. |
 
 ---
@@ -155,6 +156,7 @@ Tài liệu ghi chép toàn diện mọi chi tiết bên trong dự án **TN Han
 | **6** | Electron `file://` không cho `fetch('./data/strokes/...')` | Chính sách bảo mật Chromium chặn Fetch API trên giao thức `file://`. | Thêm IPC `hanzi:read-stroke-bucket` trong `electron/main.cjs` đọc & giải nén gzip trực tiếp từ `dist/data/strokes/`. |
 | **7** | `electron-builder` báo lỗi `macro target is not defined` | `${target}` không hợp lệ ở cấp `win.artifactName`. | Khai báo `artifactName` riêng trong block `portable`. |
 | **8** | GitHub Actions build Android lỗi 2 lần liên tiếp | (a) `android-actions/setup-android@v3` gọi `sdkmanager tools` đã bị Google xóa; (b) Capacitor CLI v9 đòi `Node.js >= 24`. | Dùng trực tiếp `sdkmanager` cài sẵn trên `ubuntu-latest`, nâng `node-version: 24` và tăng Gradle heap `-Xmx2048m`. |
+| **9** | Bấm **Xuất JSON** trên bản Android `.apk` hiện báo thành công nhưng không có file trong máy | Android WebView mặc định bỏ qua link tải `<a href="blob:..." download>` của trình duyệt Web. | Dùng `@capacitor/filesystem` ghi file thật vào `Documents/TN_HanziQuiz` + `Cache` rồi mở bảng Chia sẻ gốc `@capacitor/share` (qua `FileProvider`), kèm nút **Sao chép / Dán mã JSON**. |
 
 ---
 

@@ -5,6 +5,7 @@ on:
     tags:
       - 'v*'
       - 'win-v*'
+      - 'apk-v*'
   workflow_dispatch:
     inputs:
       tag:
@@ -27,7 +28,7 @@ permissions:
 jobs:
   build-windows:
     name: Build Windows Portable (.exe)
-    if: github.event_name == 'push' || github.event.inputs.platform != 'android'
+    if: (github.event_name == 'push' && !startsWith(github.ref_name, 'apk-')) || (github.event_name == 'workflow_dispatch' && github.event.inputs.platform != 'android')
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -138,8 +139,9 @@ jobs:
           else
             RAW_TAG="${{ github.ref_name }}"
           fi
-          # Tag win-v1.1.0 sẽ cập nhật thẳng file .exe vào Release v1.1.0 (giữ nguyên APK hiện có)
+          # Tag win-v1.3.0 hoặc apk-v1.3.0 sẽ cập nhật thẳng file tương ứng vào Release v1.3.0
           CLEAN_TAG="${RAW_TAG#win-}"
+          CLEAN_TAG="${CLEAN_TAG#apk-}"
           echo "name=${CLEAN_TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Publish or Update Release

@@ -1,4 +1,16 @@
-import { CheckCircle2, Database, Download, Layers, Smartphone, Upload, Volume2 } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
+import {
+  CheckCircle2,
+  ClipboardPaste,
+  Copy,
+  Database,
+  Download,
+  Layers,
+  Share2,
+  Smartphone,
+  Upload,
+  Volume2,
+} from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useRef, useState } from 'react';
 import type { StudyModeDescriptor } from '../../core/interfaces/repositories';
@@ -8,28 +20,36 @@ import {
   audioProvider,
   useSpeechRate,
 } from '../../services/audio/webSpeechAudio';
+import {
+  copyBackupJsonToClipboard,
+  exportBackupToDevice,
+} from '../../services/storage/backupTransfer';
 import { db } from '../../services/storage/db';
 import { vocabRepository } from '../../services/storage/indexedDbRepository';
+import { Modal } from '../../shared/components/Modal';
 
 const STUDY_MODES_ROADMAP: StudyModeDescriptor[] = [
   {
     id: 'library_decks',
     name: 'Kho từ vựng chung & Quản lý Bộ từ',
-    description: 'Lưu trữ tập trung, tìm kiếm không dấu, chọn từ từ Kho vào nhiều Bộ từ không trùng lặp.',
+    description:
+      'Lưu trữ tập trung, tìm kiếm không dấu, chọn từ từ Kho vào nhiều Bộ từ không trùng lặp.',
     minWords: 1,
     status: 'active',
   },
   {
     id: 'multiple_choice',
     name: 'Trắc nghiệm đa chiều (Hán ↔ Pinyin ↔ Nghĩa)',
-    description: 'Tạo đề ngẫu nhiên, đảo câu Fisher-Yates, đáp án nhiễu thông minh, ôn từ sai.',
+    description:
+      'Tạo đề ngẫu nhiên, đảo câu Fisher-Yates, đáp án nhiễu thông minh, câu ví dụ & ôn từ sai.',
     minWords: 2,
     status: 'active',
   },
   {
     id: 'hanzi_writer',
     name: 'Tra cứu & Tập viết chữ Hán (kiểu Hanzii)',
-    description: 'Tìm theo Hán/Pinyin/Nghĩa có gợi ý, lặp nét liên tục, đọc từng chữ hoặc cả từ.',
+    description:
+      'Đóng gói sẵn 9.574 chữ offline, tìm theo Hán/Pinyin/Nghĩa có gợi ý, lặp nét liên tục, đọc từng chữ hoặc cả từ.',
     minWords: 1,
     status: 'active',
   },
@@ -46,7 +66,13 @@ export function SettingsView() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [pasteModalOpen, setPasteModalOpen] = useState(false);
+  const [pastedJson, setPastedJson] = useState('');
+  const [importingPaste, setImportingPaste] = useState(false);
   const [speechRate, setSpeechRate] = useSpeechRate();
+
+  const isNativeMobile = Capacitor.isNativePlatform();
 
   const stats = useLiveQuery(async () => {
     const [decks, vocabs] = await Promise.all([db.decks.toArray(), db.vocabs.toArray()]);
@@ -66,17 +92,39 @@ export function SettingsView() {
   const handleExport = async () => {
     setStatusMessage(null);
     setErrorMessage(null);
-    const payload = await vocabRepository.exportBackup();
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    const dateStr = new Date().toISOString().slice(0, 10);
-    a.href = url;
-    a.download = `tn-hanziquiz-backup-${dateStr}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    setExporting(true);
+    try {
+      const payload = await vocabRepository.exportBackup();
+      const result = await exportBackupToDevice(payload);
+      setStatusMessage(result.message);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Không thể xuất file sao lưu. Thử sao chép mã JSON.',
+      );
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleCopyJson = async () => {
+    setStatusMessage(null);
+    setErrorMessage(null);
+    try {
+      const payload = await vocabRepository.exportBackup();
+      await copyBackupJsonToClipboard(payload);
+      setStatusMessage(
+        `Đã sao chép mã JSON (${payload.decks.length} bộ từ, ${payload.items.length} từ) vào bộ nhớ tạm! Bạn có thể dán gửi qua Zalo/Telegram sang máy kia.`,
+      );
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Không sao chép được mã JSON.');
+    }
+  };
+
+  const importJsonString = async (rawText: string) => {
+    const parsed = JSON.parse(rawText) as AppBackupPayload;
+    const result = await vocabRepository.importBackup(parsed, 'merge');
     setStatusMessage(
-      `Đã xuất file sao lưu gồm ${payload.decks.length} bộ từ và ${payload.items.length} từ vựng.`,
+      `Đã khôi phục thành công ${result.decksCount} bộ từ và ${result.itemsCount} từ vựng (chế độ gộp dữ liệu).`,
     );
   };
 
@@ -85,13 +133,27 @@ export function SettingsView() {
     setErrorMessage(null);
     try {
       const text = await file.text();
-      const parsed = JSON.parse(text) as AppBackupPayload;
-      const result = await vocabRepository.importBackup(parsed, 'merge');
-      setStatusMessage(
-        `Đã khôi phục thành công ${result.decksCount} bộ từ và ${result.itemsCount} từ vựng (chế độ gộp dữ liệu).`,
-      );
+      await importJsonString(text);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Không đọc được file sao lưu JSON.');
+    }
+  };
+
+  const handleImportPastedJson = async () => {
+    if (!pastedJson.trim()) return;
+    setStatusMessage(null);
+    setErrorMessage(null);
+    setImportingPaste(true);
+    try {
+      await importJsonString(pastedJson.trim());
+      setPastedJson('');
+      setPasteModalOpen(false);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Mã JSON không đúng định dạng sao lưu của TN HanziQuiz.',
+      );
+    } finally {
+      setImportingPaste(false);
     }
   };
 
@@ -102,7 +164,7 @@ export function SettingsView() {
           Cài đặt & Dữ liệu
         </h1>
         <p className="mt-0.5 text-sm text-slate-500">
-          Tùy chỉnh tốc độ đọc phát âm, sao lưu/chuyển dữ liệu PC ↔ Điện thoại bằng file JSON và quản lý ứng dụng.
+          Tùy chỉnh tốc độ đọc phát âm, sao lưu/chuyển dữ liệu PC ↔ Điện thoại bằng file hoặc mã JSON và quản lý ứng dụng.
         </p>
       </div>
 
@@ -191,20 +253,29 @@ export function SettingsView() {
       <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
         <div className="flex items-center gap-2">
           <Database className="h-5 w-5 text-sky-600" />
-          <h2 className="text-base font-bold text-slate-900">Sao lưu & Chuyển máy PC ↔ Mobile (JSON)</h2>
+          <h2 className="text-base font-bold text-slate-900">
+            Sao lưu & Chuyển máy PC ↔ Mobile (JSON)
+          </h2>
         </div>
         <p className="mt-1 text-xs leading-relaxed text-slate-500">
-          Ứng dụng chạy hoàn toàn <strong>Local trên thiết bị</strong> (không dùng server hay database đám mây). Khi đổi điện thoại hoặc đồng bộ từ PC sang điện thoại, chỉ cần bấm xuất file <code>.json</code> và nhập lại bên máy mới.
+          {isNativeMobile
+            ? 'Trên điện thoại, bấm "Lưu & Chia sẻ file (.json)" sẽ lưu bản sao vào thư mục Documents/TN_HanziQuiz và mở hộp thoại chia sẻ để bạn gửi ngay qua Zalo / Google Drive / Tệp. Hoặc dùng "Sao chép / Dán mã JSON" cực nhanh.'
+            : 'Ứng dụng chạy hoàn toàn Local trên thiết bị (không dùng server ngoài). Khi đổi điện thoại hoặc đồng bộ PC ↔ Mobile, bạn có thể xuất/nhập file .json hoặc sao chép/dán mã JSON trực tiếp.'}
         </p>
 
-        <div className="mt-4 flex flex-wrap gap-3">
+        <div className="mt-4 flex flex-wrap gap-2.5">
           <button
             type="button"
-            onClick={handleExport}
-            className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-sky-700"
+            disabled={exporting}
+            onClick={() => void handleExport()}
+            className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-sky-700 disabled:opacity-50"
           >
-            <Download className="h-4 w-4" />
-            Xuất file sao lưu (.json)
+            {isNativeMobile ? <Share2 className="h-4 w-4" /> : <Download className="h-4 w-4" />}
+            {exporting
+              ? 'Đang xuất...'
+              : isNativeMobile
+                ? 'Lưu & Chia sẻ file (.json)'
+                : 'Xuất file sao lưu (.json)'}
           </button>
 
           <button
@@ -213,7 +284,28 @@ export function SettingsView() {
             className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
           >
             <Upload className="h-4 w-4" />
-            Nhập file sao lưu (.json)
+            Nhập file (.json)
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleCopyJson()}
+            className="inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-sm font-semibold text-sky-700 transition hover:bg-sky-100"
+          >
+            <Copy className="h-4 w-4" />
+            Sao chép mã JSON
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setPastedJson('');
+              setPasteModalOpen(true);
+            }}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+          >
+            <ClipboardPaste className="h-4 w-4" />
+            Dán mã JSON
           </button>
 
           <input
@@ -232,9 +324,9 @@ export function SettingsView() {
         </div>
 
         {statusMessage && (
-          <div className="mt-3 flex items-center gap-2 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-            {statusMessage}
+          <div className="mt-3 flex items-start gap-2 rounded-xl bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+            <span>{statusMessage}</span>
           </div>
         )}
         {errorMessage && (
@@ -248,20 +340,23 @@ export function SettingsView() {
       <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
         <div className="flex items-center gap-2">
           <Smartphone className="h-5 w-5 text-sky-600" />
-          <h2 className="text-base font-bold text-slate-900">Cài đặt như App trên Điện thoại & PC (PWA)</h2>
+          <h2 className="text-base font-bold text-slate-900">
+            Cài đặt như App trên Điện thoại & PC (PWA)
+          </h2>
         </div>
         <div className="mt-3 grid grid-cols-1 gap-3 text-xs text-slate-600 sm:grid-cols-2">
           <div className="rounded-xl bg-slate-50 p-3.5">
             <p className="font-bold text-slate-900">Trên điện thoại (Android / iOS)</p>
             <p className="mt-1 leading-relaxed">
-              Mở app bằng Chrome (Android) hoặc Safari (iOS) → chọn menu Chia sẻ / 3 chấm → bấm{' '}
+              Cài file <code>.apk</code> từ GitHub Releases hoặc mở bằng trình duyệt → bấm{' '}
               <strong>"Thêm vào màn hình chính"</strong> để dùng toàn màn hình như ứng dụng thật.
             </p>
           </div>
           <div className="rounded-xl bg-slate-50 p-3.5">
             <p className="font-bold text-slate-900">Trên máy tính (Windows / macOS)</p>
             <p className="mt-1 leading-relaxed">
-              Trên thanh địa chỉ Chrome hoặc Edge, bấm biểu tượng <strong>Cài đặt (Install App)</strong> để mở thành cửa sổ riêng biệt trên Desktop.
+              Dùng bản <code>Portable.exe</code> chạy ngay không cần cài, hoặc bấm biểu tượng{' '}
+              <strong>Cài đặt (Install App)</strong> trên thanh địa chỉ Chrome/Edge.
             </p>
           </div>
         </div>
@@ -296,6 +391,41 @@ export function SettingsView() {
           ))}
         </div>
       </section>
+
+      {/* Modal Dán mã JSON để nhập nhanh không cần tìm file */}
+      <Modal
+        open={pasteModalOpen}
+        onClose={() => setPasteModalOpen(false)}
+        title="Nhập dữ liệu bằng mã JSON"
+        subtitle="Dán đoạn mã JSON đã sao chép từ máy kia (chế độ gộp an toàn, không xóa từ hiện có)"
+      >
+        <div className="space-y-4">
+          <textarea
+            rows={8}
+            value={pastedJson}
+            onChange={(e) => setPastedJson(e.target.value)}
+            placeholder='Dán nội dung bắt đầu bằng {"schemaVersion": 1, "app": "TN_HanziQuiz", ...}'
+            className="w-full rounded-xl border border-slate-300 bg-white p-3 font-mono text-xs outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
+          />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setPasteModalOpen(false)}
+              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              disabled={importingPaste || !pastedJson.trim()}
+              onClick={() => void handleImportPastedJson()}
+              className="rounded-xl bg-sky-600 px-5 py-2 text-sm font-semibold text-white transition hover:bg-sky-700 disabled:opacity-50"
+            >
+              {importingPaste ? 'Đang nhập...' : 'Nhập dữ liệu'}
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }
