@@ -11,5 +11,6 @@ const run = (command, extraEnv = {}) => {
   }
 };
 
+run('node scripts/build-stroke-buckets.mjs');
 run('npx tsc -b');
 run('npx vite build', { BUILD_TARGET: 'native' });

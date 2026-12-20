@@ -2,6 +2,7 @@ node_modules
 dist
 dist-ssr
 release
+public/data/strokes
 *.local
 .vscode/*
 !.vscode/extensions.json

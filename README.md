@@ -5,7 +5,7 @@
 [![Electron](https://img.shields.io/badge/Windows-Portable_.EXE-0284c7?logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![Capacitor](https://img.shields.io/badge/Android-.APK-0d9488?logo=android&logoColor=white)](https://capacitorjs.com/)
 
-Ứng dụng học từ vựng tiếng Trung và luyện viết chữ Hán chạy đa nền tảng (**Windows PC**, **Android** và **Web/PWA**). Dữ liệu lưu hoàn toàn cục bộ trên thiết bị (Local-First), không cần máy chủ hay cơ sở dữ liệu ngoài; chuyển đổi dữ liệu giữa các thiết bị thông qua xuất/nhập file `.json`.
+Ứng dụng học từ vựng tiếng Trung và luyện viết chữ Hán chạy đa nền tảng (**Windows PC**, **Android** và **Web/PWA**). Dữ liệu lưu hoàn toàn cục bộ trên thiết bị (Local-First), đóng gói sẵn **font giao diện offline** và **9.574 chữ Hán nét viết offline**, không cần máy chủ hay cơ sở dữ liệu ngoài; chuyển dữ liệu giữa các máy bằng xuất/nhập file `.json`.
 
 ---
 
@@ -23,32 +23,36 @@ Tải phiên bản mới nhất tại **[GitHub Releases](https://github.com/tat
 ## Tính năng
 
 ### 1. Kho từ vựng
-- Lưu trữ tập trung toàn bộ từ vựng (Hán tự, Pinyin, Nghĩa tiếng Việt, Hán Việt, ví dụ, ghi chú).
+- Lưu trữ tập trung toàn bộ từ vựng (Hán tự, Pinyin, Nghĩa tiếng Việt, Hán Việt, câu ví dụ, nghĩa câu ví dụ, ghi chú).
 - Tìm kiếm nhanh không phân biệt dấu theo **Chữ Hán**, **Pinyin** (`ni hao`, `nihao`) hoặc **Nghĩa tiếng Việt** (`xin chao`, `xin chào`).
 - Lọc theo từng bộ từ hoặc các từ chưa gắn bộ.
-- Thêm từng từ (tự động điền Pinyin từ chữ Hán, tự đổi thanh điệu số `ni3` → `nǐ`) hoặc **Nhập hàng loạt** (dán danh sách từ Excel/Notepad).
-- Nghe phát âm, xem thứ tự nét và tập viết trực tiếp trên từng từ.
+- **Thêm từ thông minh:** Gõ Chữ Hán, Pinyin hoặc Nghĩa tiếng Việt ngay ở ô nhập để hiện gợi ý và tự điền trọn bộ 1 chạm (Chữ Hán, Pinyin, Nghĩa, Hán Việt, Câu ví dụ & Bản dịch ví dụ); nút **Tự điền tất cả** tra từ điển HSK tích hợp sẵn (~230 từ cốt lõi) và tự động dịch nghĩa online dự phòng cho từ hiếm; tự đổi thanh điệu số (`ni3` → `nǐ`).
+- **Nhập hàng loạt:** Dán nhanh danh sách 20+ từ từ Excel/Notepad (hỗ trợ 2 cột tự sinh Pinyin hoặc 3–4 cột).
 
 ### 2. Bộ từ
 - Gom từ vựng thành từng bài học hoặc chủ đề riêng để ôn tập.
-- Khi tạo bộ mới hoặc chỉnh sửa bộ, có thể **Chọn từ có sẵn trong Kho từ vựng**, **Thêm thủ công** hoặc **Nhập hàng loạt**.
+- Khi tạo bộ mới hoặc quản lý bộ, có thể **Chọn từ có sẵn trong Kho từ vựng**, **Thêm thủ công** hoặc **Nhập hàng loạt**.
+- Nút **Tải âm thanh offline** ngay trong từng bộ từ để lưu sẵn toàn bộ MP3 phát âm (từ, từng chữ đơn, câu ví dụ) trên máy (PC & Android).
 - Gỡ từ khỏi bộ hoặc xóa bộ từ vẫn giữ nguyên dữ liệu gốc trong **Kho từ vựng**.
 
 ### 3. Trắc nghiệm
-- Hỗ trợ chọn đề từ 1 hoặc nhiều **Bộ từ**, hoặc lấy từ **Toàn bộ Kho từ vựng**.
-- **10 chiều hỏi – đáp linh hoạt** giữa Chữ Hán, Pinyin và Nghĩa tiếng Việt, bao gồm **Chế độ Hỗn hợp ngẫu nhiên**.
-- Đảo thứ tự câu hỏi theo thuật toán **Fisher-Yates** (tránh lặp thứ tự vòng trước), đảo vị trí 4 đáp án và ưu tiên ghép đáp án nhiễu cùng số chữ Hán.
-- Chấm điểm tức thì, mở xem nét chữ ngay sau khi trả lời và hỗ trợ **Ôn lại riêng các từ vừa sai**.
+- Chọn đề từ 1 hoặc nhiều **Bộ từ**, hoặc lấy từ **Toàn bộ Kho từ vựng**.
+- **10 chiều hỏi – đáp linh hoạt** giữa Chữ Hán, Pinyin và Nghĩa tiếng Việt (đặt **Hỗn hợp ngẫu nhiên** lên đầu mặc định).
+- Câu hỏi bắt đầu từ **Chữ Hán** hoặc **Pinyin** có sẵn nút phát âm trước khi trả lời; câu hỏi bắt đầu từ **Nghĩa** chỉ hiện phát âm sau khi chọn đáp án.
+- Đảo thứ tự câu hỏi theo thuật toán **Fisher-Yates** (không lặp thứ tự vòng trước), đảo vị trí 4 đáp án và ưu tiên đáp án nhiễu cùng số chữ Hán.
+- Sau khi trả lời hiện giải thích đầy đủ kèm khối **Câu ví dụ (Chữ Hán + Pinyin tự động + Nghĩa tiếng Việt + nút nghe)**, mở xem nét chữ ngay và hỗ trợ **Ôn lại riêng các từ vừa sai**.
 
 ### 4. Tập viết
-- Tìm kiếm bằng **Chữ Hán**, **Pinyin** (có/không dấu) hoặc **Nghĩa tiếng Việt** với danh sách gợi ý trực tiếp từ Kho từ vựng và từ điển HSK cơ bản.
-- Tự động tách từ ghép thành từng chữ đơn kèm Pinyin riêng; cho phép **nghe phát âm từng chữ đơn** hoặc **nghe cả từ**.
-- Xem nét chữ tự động lặp liên tục (kèm Tạm dừng/Tiếp tục, Viết lại, Chạy từng nét, chỉnh tốc độ viết, tô màu bộ thủ, dải thứ tự nét `1 → N`) và chế độ **Tập viết tương tác** chấm đúng/sai từng nét.
-- Tự động lưu cache cục bộ các chữ đã xem để sử dụng offline.
+- Tra cứu trên toàn bộ Kho từ vựng & từ điển HSK tích hợp sẵn bằng **Chữ Hán**, **Pinyin** (có/không dấu) hoặc **Nghĩa tiếng Việt** kèm gợi ý trực tiếp và câu ví dụ minh họa.
+- **Đóng gói sẵn 9.574 chữ Hán offline** (32 file nén gzip gọn nhẹ): xem nét và tập viết tức thì không cần mạng.
+- Tự động tách từ ghép thành từng chữ đơn kèm Pinyin riêng; hỗ trợ **nghe từng chữ đơn** hoặc **nghe cả từ**.
+- Xem nét tự động lặp liên tục (kèm Tạm dừng/Tiếp tục, Viết lại, Chạy từng nét, 3 tốc độ viết, tô màu bộ thủ, dải thứ tự nét `1 → N`) và chế độ **Tập viết tương tác** chấm từng nét.
 
-### 5. Cài đặt & Dữ liệu
-- **Điều chỉnh tốc độ đọc phát âm (`0.4x` – `1.6x`)** đồng bộ trên toàn ứng dụng (hỗ trợ cả Web Speech API trên PC và Native Android TTS trên bản `.apk`).
-- **Sao lưu / Khôi phục (`.json`):** Xuất toàn bộ Kho từ vựng, Bộ từ và tiến độ học để chuyển giữa PC và điện thoại.
+### 5. Phát âm đồng bộ PC & Android + Cài đặt
+- **Giọng đọc PC & Android giống hệt nhau:** Cả bản Windows `.exe` và Android `.apk` đều dùng chung nguồn MP3 `zh-CN` tự nhiên (Google TTS + dự phòng Youdao TTS) lưu cache cục bộ (thư mục đĩa trên PC / IndexedDB trên Android), dự phòng giọng hệ thống khi mất mạng với từ chưa cache.
+- **Điều chỉnh tốc độ đọc (`0.4x` – `1.6x`)** đồng bộ toàn ứng dụng có giữ chuẩn 4 thanh điệu (`preservesPitch`).
+- **Xử lý nút Quay lại trên Android:** Đóng modal → quay lại từ bài trắc nghiệm/chi tiết bộ → quay lại tab trước → bấm 2 lần ở màn hình gốc mới thoát app.
+- **Sao lưu / Khôi phục (`.json`):** Chuyển toàn bộ Kho từ, Bộ từ và tiến độ học giữa PC và điện thoại.
 
 ---
 
@@ -67,28 +71,28 @@ Tải phiên bản mới nhất tại **[GitHub Releases](https://github.com/tat
 
 ```text
 ├── .github/workflows/release.yml   # Tự động build Portable .exe & Android .apk lên Releases
-├── electron/main.cjs               # Entrypoint đóng gói Windows Portable (.exe)
+├── electron/                       # Main process + Preload IPC (MP3 TTS, stroke buckets, translate)
 ├── android/                        # Dự án Capacitor Android (.apk)
-├── scripts/build-native.mjs        # Build bundle tối ưu cho Electron & Capacitor
+├── scripts/                        # build-stroke-buckets.mjs (nén 9.574 chữ), build-native.mjs
 └── src/
-    ├── core/                       # Models, Interfaces, Shuffle, Pinyin & Search utils
-    ├── services/                   # IndexedDB (Dexie), Hybrid TTS, HSK seed & mini-dict
+    ├── core/                       # Models, Interfaces, Back navigation, Shuffle, Pinyin & Search utils
+    ├── services/                   # Dexie DB v2, Hybrid MP3 Audio, Stroke Loader, Auto-fill Dict, HSK Seed
     ├── modules/                    # library / decks / quiz / hanzi-writer / settings
     ├── shared/                     # Modal, SpeakButton
-    └── App.tsx                     # Điều hướng chính (PC Sidebar & Mobile Bottom Nav)
+    └── App.tsx                     # Điều hướng chính (PC Sidebar, Mobile Bottom Nav & Android Back)
 ```
 
 ---
 
 ## Phát triển & Đóng gói
 
-Yêu cầu: **Node.js >= 18** và **npm**.
+Yêu cầu: **Node.js >= 24** (cho Capacitor CLI v9) và **npm**.
 
 ```bash
 # Cài đặt thư viện
 npm install
 
-# Chạy môi trường phát triển (mở cả LAN cho điện thoại cùng Wi-Fi)
+# Chạy môi trường phát triển (tự tạo 32 bucket nét chữ offline + mở LAN)
 npm run dev
 
 # Build Web/PWA
@@ -97,21 +101,24 @@ npm run build
 # Đóng gói Windows Portable (.exe -> thư mục release/)
 npm run dist:win
 
-# Đồng bộ bản build sang Android (cần Android SDK / JDK 21 để tự build APK local)
+# Đồng bộ bản build sang Android (cần Android SDK / JDK 21 nếu tự build APK local)
 npm run android:sync
 ```
 
 ### Phát hành phiên bản mới lên GitHub Releases
 
 ```bash
-git tag v1.1.0
-git push origin v1.1.0
-```
+# Build & phát hành cả Windows Portable (.exe) và Android (.apk)
+git tag v1.3.0
+git push origin v1.3.0
 
-GitHub Actions sẽ tự động build và đính kèm `TN-HanziQuiz-<version>-Portable.exe` và `TN-HanziQuiz-<version>-android.apk` vào mục **Releases**.
+# Hoặc chỉ cập nhật riêng file Windows Portable (.exe) cho 1 Release có sẵn
+git tag win-v1.3.0
+git push origin win-v1.3.0
+```
 
 ---
 
 ## Tài liệu kỹ thuật & Kinh nghiệm phát triển
 
-Xem chi tiết toàn bộ công nghệ, kiến trúc dữ liệu, danh mục đầy đủ các tính năng lớn/nhỏ, cách tối ưu đóng gói và nhật ký xử lý sự cố thực tế tại [PROJECT_BLUEPRINT.md](./PROJECT_BLUEPRINT.md).
+Xem chi tiết kiến trúc, danh mục đầy đủ các tính năng lớn/nhỏ, tối ưu dung lượng và nhật ký xử lý sự cố thực tế tại [PROJECT_BLUEPRINT.md](./PROJECT_BLUEPRINT.md).

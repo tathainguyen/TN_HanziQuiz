@@ -1,252 +1,168 @@
 # 📘 TN HanziQuiz — Hồ Sơ Kiến Trúc, Tính Năng, Tối Ưu & Bài Học Kinh Nghiệm
 
-Tài liệu này ghi chép toàn diện mọi thứ bên trong dự án **TN HanziQuiz** — từ công nghệ, thư viện, kiến trúc dữ liệu, các tính năng lớn lẫn chi tiết UX nhỏ, cách tối ưu đóng gói cho tới **toàn bộ các lỗi thực tế đã gặp và cách xử lý dứt điểm** — để làm cẩm nang tham khảo khi xây dựng các ứng dụng đa nền tảng về sau.
+Tài liệu ghi chép toàn diện mọi chi tiết bên trong dự án **TN HanziQuiz (v1.3.0)** — từ công nghệ, thư viện, kiến trúc dữ liệu, các tính năng lớn đến từng chi tiết UX nhỏ, cách tối ưu đóng gói cho tới **toàn bộ các sự cố thực tế đã gặp và cách xử lý dứt điểm** — dùng làm tài liệu tham khảo cho các dự án ứng dụng đa nền tảng về sau.
 
 ---
 
 ## 1. Tổng quan & Triết lý thiết kế
 
 - **Một mã nguồn — Ba nền tảng (Single Codebase, Multi-Platform):**
-  - **Web / PWA:** Chạy trực tiếp trên trình duyệt PC & Mobile, hỗ trợ cài ra màn hình chính.
-  - **Windows Desktop (`.exe`):** Đóng gói bản Portable chạy ngay bằng **Electron**.
-  - **Android (`.apk`):** Đóng gói app cài đặt trực tiếp bằng **Capacitor**.
-- **100% Local-First (Không Backend, không Database ngoài):**
-  - Mọi dữ liệu lưu trực tiếp trên thiết bị bằng **IndexedDB** → mở lên dùng ngay, tốc độ tức thì, không phụ thuộc server hay đăng nhập.
-  - Chuyển dữ liệu giữa PC ↔ Điện thoại bằng tính năng **Xuất / Nhập file `.json`** có gắn phiên bản schema (`schemaVersion`).
+  - **Web / PWA:** Chạy trên trình duyệt PC & Mobile, hỗ trợ cài ra màn hình chính.
+  - **Windows Desktop (`.exe`):** Bản Portable chạy ngay đóng gói bằng **Electron**.
+  - **Android (`.apk`):** Bản cài đặt trực tiếp đóng gói bằng **Capacitor**.
+- **Local-First kết hợp Cache thông minh:**
+  - Không cần Backend hay Database ngoài; dữ liệu từ vựng lưu bằng **IndexedDB (Dexie)**, chuyển dữ liệu PC ↔ điện thoại bằng **Xuất / Nhập file `.json`**.
+  - Đóng gói sẵn **font giao diện (`Be Vietnam Pro`)** và **9.574 chữ nét viết Hán tự** offline ngay trong bản cài đặt; phát âm dùng giọng MP3 chất lượng cao tải qua mạng lần đầu rồi lưu cache cục bộ (+ nút tải sẵn offline cho cả bộ từ).
 - **Kiến trúc mở (Modular + Adapter Pattern):**
-  - Tách rời **Lõi nghiệp vụ (`core/`)**, **Tầng dịch vụ (`services/`)** và **Các module tính năng (`modules/`)** để thêm chức năng mới không xung đột code cũ.
+  - Tách biệt hoàn toàn `core/` (nghiệp vụ thuần TS), `services/` (lưu trữ, âm thanh, từ điển, nét chữ) và `modules/` (5 tab tính năng độc lập).
 
 ---
 
 ## 2. Công nghệ, Công cụ & Thư viện sử dụng
 
 ### 2.1. Core Frontend & UI
-| Công cụ / Thư viện | Phiên bản | Vai trò & Lý do lựa chọn |
+| Công cụ / Thư viện | Phiên bản | Vai trò |
 | :--- | :--- | :--- |
-| **React** | `19.1` | Xây dựng giao diện hướng thành phần, hỗ trợ hooks hiện đại. |
-| **TypeScript** | `5.8` (`strict: true`) | Kiểm tra kiểu dữ liệu chặt chẽ, giảm lỗi runtime khi mở rộng nhiều module. |
-| **Vite** | `6.3` | Bundler siêu nhanh (~2 giây build production), hỗ trợ HMR mượt. |
-| **Tailwind CSS** | `4.1` (`@tailwindcss/vite`) | Styling nhanh, nhất quán bảng màu và responsive PC/Mobile, không cần config cồng kềnh. |
-| **lucide-react** | `0.511` | Bộ icon vector nhẹ, sắc nét, tree-shaking tốt. |
-| **Google Fonts** | `Be Vietnam Pro` + `Noto Serif SC` | `Be Vietnam Pro` hiển thị dấu tiếng Việt & Pinyin rõ nét; `Noto Serif SC` hiển thị chữ Hán chuẩn thư pháp dễ nhìn nét. |
+| **React** | `19.1` | Giao diện thành phần. |
+| **TypeScript** | `5.8` (`strict: true`) | Kiểm tra kiểu dữ liệu nghiêm ngặt. |
+| **Vite** | `6.3` | Bundler tốc độ cao (~2s build production). |
+| **Tailwind CSS** | `4.1` (`@tailwindcss/vite`) | Styling đồng nhất và responsive PC/Mobile. |
+| **@fontsource/be-vietnam-pro** | `5.x` | Đóng gói sẵn font `Be Vietnam Pro` (400–800) offline không phụ thuộc Google Fonts. |
+| **lucide-react** | `0.511` | Bộ icon vector nhẹ. |
 
-### 2.2. Lưu trữ dữ liệu cục bộ
+### 2.2. Lưu trữ cục bộ
 | Thư viện | Vai trò |
 | :--- | :--- |
-| **Dexie.js** (`dexie`) | Lớp bọc IndexedDB mạnh mẽ, hỗ trợ transaction, index, lưu hàng chục nghìn từ cực nhanh. |
-| **dexie-react-hooks** | `useLiveQuery` tự động cập nhật UI theo thời gian thực mỗi khi IndexedDB thay đổi (không cần cài thêm Redux hay Zustand cho dữ liệu lưu trữ). |
+| **Dexie.js** (`dexie`) + **dexie-react-hooks** | Bọc IndexedDB với Schema v2 gồm 3 bảng: `decks`, `vocabs`, và `audioCache` (lưu MP3 phát âm offline trên Android/Web); `useLiveQuery` tự động cập nhật UI theo thời gian thực. |
 
 ### 2.3. Thư viện chuyên biệt cho Tiếng Trung
 | Thư viện | Vai trò |
 | :--- | :--- |
-| **hanzi-writer** (`3.7`) | Hiển thị animation thứ tự nét vẽ chữ Hán dạng SVG, tô màu bộ thủ, và chế độ tập viết tương tác chấm đúng/sai từng nét (dựa trên bộ dữ liệu mở *Make Me a Hanzi* ~9.500 chữ). |
-| **pinyin-pro** (`3.26`) | Tự động sinh Pinyin có dấu từ chữ Hán (dùng cho cả từ vựng, từng chữ đơn trong từ ghép, và Pinyin tự động cho câu ví dụ). |
+| **hanzi-writer** (`3.7`) + **hanzi-writer-data** *(devDep)* | Animation nét chữ & tập viết chấm nét. Bộ `hanzi-writer-data` (9.574 chữ) được script `build-stroke-buckets.mjs` nén thành **32 file `.json.gz` (~11.9 MB)** tự động khi build để đóng gói offline 100% mà không làm nặng repo Git. |
+| **pinyin-pro** (`3.26`) | Tự động sinh Pinyin có dấu từ bất kỳ chữ Hán, từ ghép hay câu ví dụ nào hoàn toàn offline. |
 
-### 2.4. Đóng gói đa nền tảng & Tự động hóa CI/CD
+### 2.4. Đóng gói đa nền tảng & CI/CD
 | Công cụ / Thư viện | Vai trò |
 | :--- | :--- |
-| **vite-plugin-pwa** | Sinh Service Worker & Web Manifest cho bản Web/PWA + cache dữ liệu nét chữ offline. |
-| **electron** (`45`) + **electron-builder** (`26`) | Đóng gói thành file `TN-HanziQuiz-*-Portable.exe` cho Windows x64, cung cấp IPC đọc/ghi cache MP3 cục bộ. |
-| **@capacitor/core**, **@capacitor/cli**, **@capacitor/android** (`9.2`) | Đóng gói thành dự án Android native (Gradle 9.8 / AGP 9.4 / Java 21) xuất file `.apk`. |
-| **@capacitor-community/text-to-speech** (`9.0`) | Dùng bộ đọc giọng nói **Native Android TTS** (`zh-CN`) giúp phát âm tiếng Trung ổn định trên mọi điện thoại Android. |
-| **@capacitor/app** (`9.0`) | Bắt sự kiện nút Quay lại (Back button / vuốt Back) của hệ điều hành Android. |
-| **GitHub Actions** (`release.yml`) | Tự động build `.exe` (trên `windows-latest`) & `.apk` (trên `ubuntu-latest`) và phát hành trực tiếp lên **GitHub Releases** qua `softprops/action-gh-release@v2`. |
+| **vite-plugin-pwa** | Sinh Service Worker + Manifest cho bản Web/PWA + cache bucket nét chữ. |
+| **electron** (`45`) + **electron-builder** (`26`) | Đóng gói Windows Portable `.exe` + cung cấp cầu IPC (`preload.cjs` / `main.cjs`) tải & cache MP3, đọc bucket nét chữ nội bộ (tránh hạn chế `file://`) và dịch nghĩa dự phòng online. |
+| **@capacitor/core**, **@capacitor/cli**, **@capacitor/android** (`9.2`) | Đóng gói dự án Android native (Gradle 9.8 / AGP 9.4 / Java 21); dùng `CapacitorHttp` sẵn có trong core để tải MP3 & dịch nghĩa vượt qua CORS không cần cài plugin HTTP ngoài. |
+| **@capacitor-community/text-to-speech** (`9.0`) | Bộ đọc Native Android TTS dùng làm lớp dự phòng khi mất mạng hoàn toàn với từ chưa từng cache. |
+| **@capacitor/app** (`9.0`) | Bắt sự kiện nút Quay lại (Back button / vuốt Back) trên Android. |
+| **GitHub Actions** (`release.yml`) | Build song song Windows Portable `.exe` & Android `.apk` và phát hành tự động lên GitHub Releases. |
 
 ---
 
-## 3. Cấu trúc mã nguồn & Kiến trúc dữ liệu
+## 3. Cấu trúc mã nguồn & Thiết kế dữ liệu
 
 ### 3.1. Cây thư mục
 ```text
-├── .github/workflows/release.yml   # CI/CD tự động build Windows Portable .exe & Android .apk
+├── .github/workflows/release.yml   # CI/CD hỗ trợ tag v* (cả 2), win-v* (riêng PC) và workflow_dispatch
 ├── electron/
-│   ├── main.cjs                    # Main process Electron + IPC tải & cache MP3 tiếng Trung
-│   └── preload.cjs                 # Cầu contextBridge an toàn (sandbox: true)
+│   ├── main.cjs                    # IPC: tts:fetch-chinese-audio, hanzi:read-stroke-bucket, dict:translate-zh-vi
+│   └── preload.cjs                 # Cầu contextBridge (window.electronTTS, window.electronApp)
 ├── android/                        # Dự án native Android do Capacitor quản lý
-├── build/icon.png                  # Icon ứng dụng 512x512
-├── scripts/build-native.mjs        # Script build Vite với BUILD_TARGET=native (base: './', tắt PWA)
+├── build/icon.png                  # Icon 512x512
+├── scripts/
+│   ├── build-stroke-buckets.mjs    # Nén 9.574 chữ Hán thành 32 file public/data/strokes/b00..b31.json.gz
+│   └── build-native.mjs            # Chạy nén nét chữ -> tsc -> vite build với BUILD_TARGET=native
 └── src/
-    ├── core/                       # LÕI THUẦN TYPESCRIPT (không phụ thuộc UI)
+    ├── core/
     │   ├── interfaces/             # IVocabRepository, IAudioProvider, StudyModeDescriptor
-    │   ├── models/                 # Schema Deck, VocabItem, QuizConfig, QuizDirectionMode
-    │   ├── navigation/             # Ngăn xếp nút Quay lại (backNavigation.ts)
-    │   └── utils/                  # Fisher-Yates shuffle, tìm kiếm không dấu, chuyển dấu Pinyin, bulk parser
-    ├── services/                   # TẦNG DỊCH VỤ (Adapter Pattern)
-    │   ├── audio/                  # HybridAudioProvider (Android Native / Electron IPC MP3 / Web Speech)
-    │   ├── seed/                   # Bộ mẫu 20 từ HSK 1 (kèm nghĩa ví dụ) + Từ điển gợi ý 120 từ HSK
-    │   └── storage/                # Dexie DB + IndexedDbVocabRepository (CRUD, Backup/Restore JSON)
-    ├── modules/                    # CÁC MODULE TÍNH NĂNG ĐỘC LẬP
-    │   ├── library/                # Tab 1: Kho từ vựng dùng chung
-    │   ├── decks/                  # Tab 2: Quản lý Bộ từ + Modal thêm/sửa/nhập hàng loạt/chọn từ Kho
-    │   ├── quiz/                   # Tab 3: Engine sinh đề trắc nghiệm + giao diện làm bài & tổng kết
-    │   ├── hanzi-writer/           # Tab 4: Tra cứu & Tập viết + Modal xem nét nhúng toàn app
-    │   └── settings/               # Tab 5: Tốc độ đọc, Sao lưu/Khôi phục JSON, thống kê, hướng dẫn PWA
-    ├── shared/                     # Component tái sử dụng (Modal, SpeakButton)
-    └── App.tsx                     # Shell giao diện PC Sidebar / Mobile Bottom Nav + Android Back listener
+    │   ├── models/                 # Deck, VocabItem (deckIds[], meta, progress SRS), QuizConfig
+    │   ├── navigation/             # backNavigation.ts (LIFO priority stack cho nút Back Android)
+    │   └── utils/                  # Fisher-Yates shuffle, tìm kiếm không dấu, đổi dấu Pinyin số, bulk parser
+    ├── services/
+    │   ├── audio/                  # HybridAudioProvider (MP3 đồng bộ PC & Android + cache + prefetch batch)
+    │   ├── dictionary/             # autoFillService.ts (tra offline HSK + dịch online dự phòng)
+    │   ├── hanzi/                  # strokeLoader.ts (đọc 32 bucket gzip offline qua IPC/DecompressionStream)
+    │   ├── seed/                   # starterData.ts (20 từ mẫu HSK 1) + commonHanziDict.ts (~230 từ HSK kèm ví dụ)
+    │   └── storage/                # db.ts (Dexie v2) + indexedDbRepository.ts (CRUD, backfill, backup JSON)
+    ├── modules/                    # library / decks / quiz / hanzi-writer / settings
+    ├── shared/                     # Modal (khóa cuộn nền + Back handler), SpeakButton (kèm nút đổi tốc độ nhanh)
+    └── App.tsx                     # PC Sidebar, Mobile Bottom Nav 5 tab, Android Back + Double-back-to-exit
 ```
 
-### 3.2. Thiết kế Schema dữ liệu thông minh & Tương thích ngược
-- **Liên kết nhiều–nhiều (Kho từ vựng ↔ Bộ từ) không gây trùng lặp & không cần migrate DB phức tạp:**
-  - Mỗi `VocabItem` giữ `deckId: string` (tương thích bản cũ) kèm `deckIds?: string[]` (danh sách các bộ chứa từ này).
-  - Mọi thao tác đọc đều đi qua helper `getVocabDeckIds(item)` → **1 từ duy nhất trong Kho có thể thuộc 0, 1 hoặc nhiều Bộ từ**, sửa từ ở 1 nơi tự động cập nhật ở mọi nơi, và file JSON sao lưu từ bản cũ vẫn nhập lại bình thường không lỗi.
-  - Gỡ từ khỏi 1 Bộ từ hoặc xóa 1 Bộ từ **chỉ gỡ liên kết**, giữ nguyên từ gốc an toàn trong Kho từ vựng.
-- **Chừa sẵn trường mở rộng tương lai:**
-  - `meta`: `{ sinoVietnamese?, example?, examplePinyin?, exampleMeaning?, notes?, tags[] }`.
-  - `progress`: `{ correctCount, wrongCount, streak, lastReviewedAt?, nextReviewAt?, easeFactor }` — sẵn sàng cho thuật toán ôn tập ngắt quãng (SRS kiểu Anki).
-  - `deletedAt`: chuẩn bị sẵn cơ chế soft-delete nếu sau này muốn đồng bộ nhiều thiết bị.
-- **Seed bất biến (Idempotent) & Backfill không phá dữ liệu:**
-  - Bộ từ mẫu HSK 1 dùng ID cố định (`starter-deck-hsk1`, `starter-word-hsk1-1..20`) kết hợp `put`/`bulkPut` và singleton promise guard để tuyệt đối không tạo trùng dữ liệu.
-  - Khi bổ sung thêm `exampleMeaning` ở bản v1.2.0, hàm `backfillStarterExampleMeanings()` tự động điền nghĩa ví dụ cho dữ liệu cũ mà không đụng tới lịch sử đúng/sai hay từ người dùng tự thêm.
+### 3.2. Schema dữ liệu tương thích ngược & Mở rộng an toàn
+- **Quan hệ nhiều–nhiều không nhân đôi từ (`deckIds?: string[]` + `deckId: string`):** 1 từ trong Kho có thể thuộc 0, 1 hoặc nhiều Bộ từ mà không tạo bản sao thừa; sửa từ ở 1 nơi cập nhật mọi nơi; tương thích ngược 100% với file JSON sao lưu cũ.
+- **Nâng cấp Dexie an toàn (`v1 → v2`):** Chỉ bổ sung bảng `audioCache: 'key, updatedAt'`, giữ nguyên hoàn toàn chỉ mục của `decks` và `vocabs`.
+- **Seed idempotent & Backfill tự động:** Dùng ID cố định + singleton promise guard chống trùng dữ liệu dưới React StrictMode; `backfillStarterExampleMeanings()` bổ sung nghĩa câu ví dụ cho 20 từ mẫu cũ mà không mất tiến độ học.
 
 ---
 
-## 4. Danh mục đầy đủ các Tính năng (Từ Lớn đến Cỏn Con)
+## 4. Danh mục đầy đủ Tính năng (Từ Lớn đến Cỏn Con)
 
-### 4.1. Tab 1 — Kho từ vựng (`LibraryView`)
-- Lưu trữ tập trung toàn bộ từ vựng trong app, đếm tổng số từ.
-- **Tìm kiếm nhanh đa ngôn ngữ & không phân biệt dấu (`matchesVocabQuery`):**
-  - Chuẩn hóa dấu tiếng Việt (`học tập` → `hoc tap`, `đ` → `d`), bỏ dấu thanh Pinyin (`nǐ hǎo` → `ni hao`) và hỗ trợ gõ liền không cách (`nihao`, `xuexi`).
-  - Tìm khớp đồng thời trên 4 trường: Chữ Hán, Pinyin, Nghĩa tiếng Việt và Hán Việt.
-- Lọc nhanh theo: *Tất cả bộ từ*, *Chưa gắn bộ nào*, hoặc *từng Bộ từ cụ thể*.
-- **Thêm / Sửa từ thông minh (`VocabFormModal`):**
-  - Gõ Chữ Hán → tự động gợi ý điền Pinyin (hoặc bấm nút *Tự điền*).
-  - Gõ thanh điệu bằng số (`ni3 hao3`, `lv4 cha2`, `lu:4`) → tự đổi ngay thành dấu chuẩn (`nǐ hǎo`, `lǜ chá`) theo đúng quy tắc đặt dấu Pinyin (`a/e` ưu tiên → `ou` đặt trên `o` → nguyên âm cuối).
-  - Cho phép gắn trực tiếp vào 0, 1 hoặc nhiều Bộ từ ngay lúc tạo/sửa.
-  - Có ô nhập **Câu ví dụ (Chữ Hán)** kèm preview **Pinyin tự động** ngay bên dưới và ô **Nghĩa câu ví dụ**.
-- **Nhập hàng loạt 20+ từ cùng lúc (`BulkImportModal`):**
-  - Dán thẳng từ Excel, Google Sheets hoặc Notepad; tự nhận dấu phân cách (`Tab`, `|`, `;`, ` - `, `,`).
-  - Tự bỏ qua dòng tiêu đề (`Hanzi`, `Chữ Hán`, ...).
-  - Hỗ trợ cả **2 cột (`Chữ Hán | Nghĩa`)** (tự động sinh Pinyin) lẫn **3–4 cột (`Chữ Hán | Pinyin | Nghĩa | Hán Việt`)**, kèm bảng xem trước trực tiếp trước khi bấm nhập.
-- Trên mỗi thẻ từ: hiển thị nút nghe phát âm, nút **Viết** (mở xem nét & tập viết), badge các Bộ từ đang chứa, tỷ lệ % trả lời đúng, nút Sửa / Xóa vĩnh viễn.
-- Có sẵn bộ chọn nhanh tốc độ đọc ngay trên thanh công cụ.
+### 4.1. Kho từ vựng (`LibraryView`)
+- Lưu trữ tập trung toàn bộ từ, tìm kiếm không dấu đa ngôn ngữ (`normalizeSearchText`: xử lý dấu tiếng Việt `đ→d`, dấu thanh Pinyin, gõ liền không cách `nihao`/`xuexi`).
+- Lọc theo Bộ từ / Chưa gắn bộ; hiển thị badge các bộ chứa từ, tỷ lệ % chính xác, ví dụ kèm nghĩa, nút loa, nút Xem/Tập viết.
+- **Form Thêm/Sửa từ thông minh (`VocabFormModal`):**
+  - Gõ Chữ Hán, Pinyin hoặc Nghĩa tiếng Việt ngay vào ô đầu tiên → hiện **dropdown gợi ý trực tiếp** (từ Kho + từ điển HSK tích hợp); bấm chọn sẽ **tự điền đủ cả 6 trường** (`Chữ Hán`, `Pinyin`, `Nghĩa`, `Hán Việt`, `Câu ví dụ`, `Nghĩa câu ví dụ`).
+  - Nút **"Tự điền tất cả"**: tra từ điển HSK offline trước (điền đầy đủ cả câu ví dụ + bản dịch), nếu gặp từ hiếm ngoài HSK sẽ tự sinh Pinyin (`pinyin-pro`) và dịch nhanh Nghĩa tiếng Việt online (qua Electron IPC / `CapacitorHttp` không bị CORS).
+  - Tự chuyển Pinyin dạng số (`ni3 hao3`, `lv4`) sang dấu thanh điệu chuẩn (`nǐ hǎo`, `lǜ`); hiển thị preview Pinyin tự động ngay dưới ô nhập Câu ví dụ.
+- **Nhập hàng loạt (`BulkImportModal`):** Dán 20+ từ từ Excel/Notepad (tự nhận `Tab`/`|`/`:`/`;`/`,`, bỏ header, hỗ trợ 2 cột tự sinh Pinyin hoặc 3–4 cột) kèm bảng xem trước.
 
-### 4.2. Tab 2 — Bộ từ (`DecksView`)
-- Tạo / sửa / xóa bộ từ với bảng 8 sắc màu xanh/lạnh dịu mắt; thanh tiến độ hiển thị % từ đã thuộc tốt (`streak >= 2`).
-- **Tùy chọn hành động ngay khi tạo bộ mới (`DeckModal`):**
-  - *Chọn từ Kho từ vựng* (mặc định nếu Kho đang có từ)
-  - *Thêm từ thủ công*
-  - *Nhập hàng loạt*
-  - *Tạo bộ trống trước*
-- **Modal Chọn từ từ Kho (`PickFromLibraryModal`):**
-  - Tìm kiếm không dấu trong toàn bộ Kho, tự đánh dấu mờ các từ *Đã có trong bộ* (không cho chọn trùng), có nút *Chọn tất cả kết quả* & *Bỏ chọn*, thêm hàng loạt vào bộ trong 1 cú bấm.
-- Trong chi tiết bộ từ: nút **Làm trắc nghiệm**, **Chọn từ Kho**, **Nhập hàng loạt**, **Thêm thủ công**, tìm kiếm trong bộ, bộ chọn tốc độ đọc và nút **Gỡ khỏi bộ** (giữ từ lại trong Kho).
+### 4.2. Bộ từ (`DecksView` + `DeckModal` + `PickFromLibraryModal`)
+- Tạo bộ mới với 8 sắc màu dịu mắt và chọn ngay bước tiếp theo (*Chọn từ Kho* / *Thêm thủ công* / *Nhập hàng loạt* / *Tạo bộ trống*).
+- Modal **Chọn từ từ Kho**: tìm không dấu, đánh dấu từ *Đã có trong bộ*, nút *Chọn tất cả*, gắn nhiều từ trong 1 thao tác.
+- **Nút "Tải âm thanh offline"** trong chi tiết từng bộ: tải trước hàng loạt (3 luồng song song kèm tiến độ `x/y`) toàn bộ MP3 của từ vựng, từng chữ đơn và câu ví dụ vào cache thiết bị để học offline hoàn toàn.
+- Gỡ từ khỏi bộ / xóa bộ chỉ gỡ liên kết, bảo toàn dữ liệu gốc trong Kho.
 
-### 4.3. Tab 3 — Trắc nghiệm (`QuizView` + `quizEngine.ts`)
-- **Chọn nguồn đề linh hoạt:** Chọn 1 bộ, gộp nhiều bộ, hoặc chọn **Toàn bộ Kho từ vựng**.
-- **10 chế độ hỏi – đáp:**
-  - Đặt **Hỗn hợp ngẫu nhiên (Đề xuất)** ở vị trí đầu tiên và chọn sẵn mặc định (mỗi câu random chiều hỏi để tránh học lệch).
-  - 3 kiểu bắt đầu từ Chữ Hán (`Hán → Pinyin + Nghĩa`, `Hán → Pinyin`, `Hán → Nghĩa`).
-  - 3 kiểu bắt đầu từ Pinyin (`Pinyin → Hán`, `Pinyin → Hán + Nghĩa`, `Pinyin → Nghĩa`).
-  - 3 kiểu bắt đầu từ Nghĩa (`Nghĩa → Hán`, `Nghĩa → Pinyin`, `Nghĩa → Hán + Pinyin`).
-- **Chống học vẹt chuẩn toán học:**
-  - Đảo thứ tự câu hỏi bằng **Fisher-Yates Shuffle** (đảm bảo phân phối đều 100%, không dùng `sort(() => Math.random() - 0.5)` bị lệch).
-  - Hàm `shuffleAvoidingPreviousOrder` đảm bảo khi bấm *Làm lại* sẽ **không lặp lại thứ tự cũ**.
-  - Đảo ngẫu nhiên vị trí 4 đáp án A/B/C/D.
-  - **Đáp án nhiễu thông minh (Smart Distractors):** Loại trùng nội dung hiển thị (theo `signature` của format đáp án) và ưu tiên chọn đáp án nhiễu có **cùng số lượng chữ Hán** để tránh đoán mò theo độ dài từ.
-  - Tùy chọn số lượng câu muốn làm (`Tất cả`, `10`, `20`, `30`).
-- **Phát âm thông minh theo ngữ cảnh câu hỏi:**
-  - Bắt đầu từ **Chữ Hán** hoặc **Pinyin**: hiện sẵn nút **Nghe phát âm** + nút đổi tốc độ ngay trước khi trả lời.
-  - Bắt đầu từ **Nghĩa tiếng Việt**: ẩn nút nghe trước khi chọn (tránh lộ phát âm), chỉ hiện sau khi đã trả lời.
-- **Phản hồi tức thì & Hộp Câu ví dụ sau khi trả lời:**
-  - Tô xanh ngọc đáp án đúng, đỏ hoa hồng dịu đáp án sai; cập nhật thống kê đúng/sai vào IndexedDB.
-  - Hiện đầy đủ thông tin từ (`Chữ Hán` + `Pinyin` + `Nghĩa` + `Hán Việt`) + nút **Xem cách viết (W)**.
-  - Hiện khối **Câu ví dụ** gồm **Chữ Hán câu ví dụ + Pinyin tự động + Nghĩa tiếng Việt + nút loa nghe cả câu ví dụ**.
-- **Phím tắt PC tăng tốc ôn tập:** `1`–`4` chọn A/B/C/D, `Enter`/`Space` sang câu tiếp theo, `W` mở xem nét chữ, `Esc` đóng modal.
-- **Màn hình Tổng kết:** Hiển thị số câu đúng/sai, tỷ lệ %, thời gian làm bài, danh sách các từ sai (có nút nghe & xem nét từng từ), nút **Ôn lại riêng các từ vừa sai**, và nút **Làm lại (Đảo thứ tự mới)**.
+### 4.3. Trắc nghiệm (`QuizView` + `quizEngine.ts`)
+- Chọn nguồn từ 1/nhiều Bộ từ hoặc **Toàn bộ Kho từ vựng**.
+- 10 chế độ hỏi – đáp; đặt **Hỗn hợp ngẫu nhiên** ở vị trí đầu tiên và chọn sẵn mặc định.
+- Đảo câu **Fisher-Yates** + `shuffleAvoidingPreviousOrder` (làm lại không lặp thứ tự cũ) + đảo 4 đáp án + **Smart Distractors** (khử trùng nội dung và ưu tiên ghép từ cùng số chữ Hán).
+- **Phát âm thông minh:** Hiện loa trước khi trả lời với câu hỏi bắt đầu bằng **Chữ Hán** và **Pinyin**; ẩn trước khi trả lời với câu hỏi bắt đầu bằng **Nghĩa**.
+- Sau khi chọn đáp án: hiện đầy đủ từ + khối **Câu ví dụ (Chữ Hán + Pinyin tự động + Nghĩa Việt + nút nghe câu ví dụ)** + nút **Xem cách viết (W)**.
+- Phím tắt PC (`1`–`4`, `Enter`/`Space`, `W`, `Esc`), tổng kết kết quả và nút **Ôn lại riêng các từ vừa sai**.
 
-### 4.4. Tab 4 — Tra cứu & Tập viết chữ Hán kiểu Hanzii (`WritingLabView` + `HanziWriterPanel`)
-- **Tìm kiếm đa ngôn ngữ kèm gợi ý trực tiếp kiểu Hanzii:**
-  - Nhập Chữ Hán, Pinyin (có/không dấu/viết liền) hoặc Nghĩa tiếng Việt → hiện dropdown gợi ý tức thì (ưu tiên kết quả *Trong kho* trước, sau đó bổ sung từ *Từ điển gợi ý HSK ~120 từ offline*).
-  - Dán bất kỳ chữ Hán lạ nào không có trong gợi ý → nhấn Enter vẫn tra được nét viết ngay (tự sinh Pinyin).
-- **Tách từng chữ đơn & Phát âm kép:**
-  - Từ ghép (vd `学习`) tự động tách thành các thẻ chữ đơn kèm Pinyin riêng (`学 xué`, `习 xí`).
-  - Có 2 nút loa tách biệt: **Nghe chữ đang chọn** (vd `Nghe chữ "学" (xué)`) và **Nghe cả từ** (vd `Nghe cả từ "学习"`), kèm nút đổi nhanh tốc độ đọc.
-- **Chế độ Xem cách viết (Watch):**
-  - Khung ô chữ Mễ (`米字格`) vẽ bằng CSS gradient sắc nét.
-  - **Tự động lặp lại liên tục** (mặc định bật, nghỉ 950ms sau khi hoàn thành trọn chữ rồi tự viết lại từ nét 1).
-  - Bộ điều khiển: *Tạm dừng / Tiếp tục*, *Viết lại*, công tắc *Tự động lặp liên tục*, *Xóa khung*, *Từng nét (step-by-step)*, 3 mức tốc độ (`0.5x`, `1x`, `1.8x`), bật/tắt *Nét mờ*, bật/tắt *Tô màu bộ thủ* (xanh biển).
-  - **Dải minh họa thứ tự từng nét (`1 → N`)** dạng SVG thu nhỏ giống hệt Hanzii (nét hiện tại tô xanh biển, nét đã viết màu đậm, nét chưa viết màu nhạt).
-- **Chế độ Tập viết theo nét (Practice):**
-  - Vẽ trực tiếp bằng chuột (PC) hoặc ngón tay (Mobile), chấm đúng/sai từng nét theo đúng chiều & thứ tự chuẩn, nháy gợi ý sau 2 lần vẽ sai, đếm số nét đã viết & số lỗi, tự gợi ý chuyển sang chữ tiếp theo trong từ ghép khi hoàn thành.
-- **Cache nét chữ offline:** Dữ liệu nét vẽ sau khi tải 1 lần từ CDN được lưu vào `localStorage` để lần sau mở tức thì và hoạt động cả khi mất mạng.
+### 4.4. Tra cứu & Tập viết (`WritingLabView` + `HanziWriterPanel`)
+- Tra cứu bằng Chữ Hán / Pinyin (có/không dấu) / Nghĩa tiếng Việt trên toàn bộ Kho từ + **~230 từ HSK tích hợp sẵn** (hiển thị kèm khối Câu ví dụ + Pinyin + Nghĩa + Loa).
+- **9.574 chữ Hán đóng gói sẵn offline** qua 32 bucket `.json.gz` (~370 KB/bucket) giải nén trong ~15ms, có fallback CDN cho chữ cực hiếm.
+- Tách từ ghép thành từng thẻ chữ đơn kèm Pinyin riêng; **2 nút phát âm riêng biệt**: *Nghe chữ đơn đang chọn* và *Nghe cả từ*.
+- Xem nét tự động lặp liên tục (nghỉ 950ms giữa các vòng) + Tạm dừng/Tiếp tục/Viết lại/Chạy từng nét/3 tốc độ viết/Nét mờ/Tô màu bộ thủ/Dải minh họa thứ tự từng nét `1 → N` + chế độ **Tập viết tương tác** chấm từng nét và gợi ý sau 2 lần sai.
 
-### 4.5. Hệ thống Âm thanh đa nền tảng (`HybridAudioProvider`)
-- **Tự động chọn động cơ phát âm tốt nhất cho từng nền tảng:**
-  1. **Android `.apk`:** Dùng **Native Android TTS** (`@capacitor-community/text-to-speech`, `lang: 'zh-CN'`) + khai báo `<queries>` `TTS_SERVICE` trong `AndroidManifest.xml` (bắt buộc cho Android 11+).
-  2. **Windows PC `.exe` (Electron):** Dùng cầu IPC `window.electronTTS.fetchChineseAudio()` → Electron main process tải MP3 chuẩn `zh-CN` (ưu tiên Google TTS, tự dự phòng Youdao TTS) và **lưu cache file `.mp3` trong `userData/tts-cache`** → phát bằng HTML5 `<audio>` với `playbackRate` và `preservesPitch = true` (giữ chuẩn 4 thanh điệu khi nghe chậm/nhanh).
-  3. **Web Browser:** Dùng `window.speechSynthesis` ưu tiên giọng `zh-CN`.
-- **Đồng bộ tốc độ đọc toàn app (`0.4x` – `1.6x`):** Lưu bền vững trong `localStorage`, đồng bộ tức thì qua pub/sub hook `useSpeechRate()`, chống phát chồng tiếng bằng `speakToken` khi bấm liên tiếp nhiều nút loa.
-
-### 4.6. Tab 5 — Cài đặt & Dữ liệu (`SettingsView`)
-- Thống kê nhanh: tổng Bộ từ, tổng số từ, tổng lượt trả lời.
-- **Chỉnh tốc độ đọc:** Thanh trượt mịn `0.4x`–`1.6x`, 5 nút preset (`0.5x`, `0.75x`, `0.9x`, `1.15x`, `1.4x`) và nút **Nghe thử**.
-- **Sao lưu & Chuyển máy PC ↔ Điện thoại:** Xuất file `.json` (tên tự gắn ngày `tn-hanziquiz-backup-YYYY-MM-DD.json`) và Nhập file `.json` theo chế độ gộp (`merge`) an toàn.
-- Hướng dẫn cài PWA trên điện thoại & máy tính + danh sách kiến trúc module.
+### 4.5. Phát âm đồng bộ PC & Android (`HybridAudioProvider`)
+- **Đồng nhất giọng đọc 100% giữa PC (`.exe`) và Android (`.apk`):** Cả 2 nền tảng đều tải cùng nguồn MP3 `zh-CN` tự nhiên (**Google TTS → dự phòng Youdao TTS**):
+  - PC Electron: tải qua Node `fetch` trong `main.cjs`, cache đĩa tại `userData/tts-cache/*.mp3`.
+  - Android APK: tải qua `CapacitorHttp.get({ responseType: 'blob' })`, cache bền vững trong IndexedDB (`db.audioCache`).
+- Phát bằng HTML5 `<audio>` hỗ trợ tốc độ `0.4x`–`1.6x` kèm `preservesPitch = true` giữ chuẩn thanh điệu.
+- Dự phòng mượt về Native Android TTS / Web Speech API nếu mất mạng hoàn toàn với từ chưa từng cache.
 
 ---
 
-## 5. Tối ưu Trải nghiệm Người dùng (UX & UI)
+## 5. Tối ưu UX/UI, Hiệu năng & Đóng gói
 
-1. **Hệ màu khoa học chống mỏi mắt (Ocean Calm — tỷ lệ 60 / 30 / 10):**
-   - **60% Nền sương xanh trung tính (`#f3f7fb` + `slate`):** Loại bỏ hoàn toàn cảm giác chói gắt khi nhìn lâu như tông đỏ/trắng tinh ban đầu.
-   - **30% Xanh biển chủ đạo (`sky-600` / `sky-700`):** Dùng cho hành động chính, Pinyin, bộ thủ và khung chữ Mễ.
-   - **10% Màu ngữ nghĩa chức năng:** Chỉ giữ xanh ngọc (`emerald`) cho đúng/thuộc và đỏ hoa hồng dịu (`rose`) cho sai/nút xóa.
-2. **Bố cục chuẩn cho 2 thiết bị:**
-   - **PC (`md+`):** Sidebar trái cố định + nội dung căn giữa rộng thoáng (`max-w-5xl`) + hỗ trợ phím tắt bàn phím.
-   - **Mobile (`< md`):** Top header gọn + 5-tab Bottom Navigation cố định có `pb-safe` (tránh đè thanh điều hướng đáy iOS/Android) + Modal dạng bottom-sheet `max-h-[90dvh]`.
-3. **Nút Quay lại chuẩn Android (`backNavigation.ts`):**
-   - Dùng cơ chế ngăn xếp theo độ ưu tiên (`priority: 100` Modal → `50` Màn hình con như đang làm trắc nghiệm / chi tiết bộ từ → `10` Lịch sử tab).
-   - Ở màn hình gốc mới hiện toast *"Nhấn quay lại lần nữa để thoát ứng dụng"* (double-back trong 2 giây) tránh lỡ tay thoát app.
-4. **Cảm ứng cuộn trang mượt trên Mobile:**
-   - Khóa cuộn nền (`document.body.style.overflow = 'hidden'`) có bộ đếm `activeModalCount` khi mở Modal + bật `overscroll-contain touch-pan-y` bên trong Modal.
-   - Ở chế độ *Xem cách viết*, khung chữ Hán dùng `touch-pan-y` + `pointer-events-none` để vuốt lên xuống ở bất kỳ vị trí nào cũng cuộn trang mượt; chỉ bật `touch-none` trên đúng ô vẽ khi sang chế độ *Tập viết theo nét* + thu gọn ô vẽ còn `200–220px` trên màn hình nhỏ để chừa lề cuộn hai bên.
+1. **Bảng màu dịu mắt 60–30–10:** Nền `#f3f7fb` + `slate`, chủ đạo xanh biển `sky-600/700`, chỉ giữ `emerald` (đúng/thuộc) & `rose` (sai/xóa).
+2. **Nút Quay lại Android chuẩn (`backNavigation.ts`):** Priority stack (`100` Modal → `50` Màn hình con → `10` Lịch sử tab → Double-back-to-exit toast 2 giây ở màn gốc).
+3. **Cảm ứng cuộn Mobile mượt:** Khóa cuộn nền có ref-counter `activeModalCount`, `overscroll-contain touch-pan-y` trong Modal; gỡ `touch-none` + thêm `pointer-events-none` khi xem nét, chỉ khóa `touch-none` trên đúng ô vẽ lúc tập viết.
+4. **Đóng gói 9.574 chữ thành 32 bucket `.json.gz` sinh tự động khi build:**
+   - Không đưa 9.574 file hay 12 MB binary vào Git repo → `git push`/`clone` vẫn siêu nhanh.
+   - Đóng gói vào APK/EXE chỉ thêm 32 file (~11.9 MB) nên không làm chậm Gradle hay Electron Builder; mỗi lần tra chữ chỉ giải nén 1 bucket ~370 KB (không tốn RAM điện thoại).
+5. **Tối ưu Windows Portable `.exe` an toàn:** Bỏ NSIS Setup, giữ 1 bản Portable, lọc `electronLanguages: ["en-US", "vi", "zh-CN"]`, loại `!node_modules/**/*` khỏi `app.asar` (vì Vite đã bundle frontend vào `dist/` và Electron main chỉ dùng built-in Node APIs).
+6. **CI/CD linh hoạt:** Tag `v*` build cả 2 nền tảng; tag `win-v*` chỉ build lại `.exe` và cập nhật đè vào Release cũ mà giữ nguyên `.apk`.
 
 ---
 
-## 6. Tối ưu Đóng gói, Dung lượng & CI/CD
+## 6. Nhật ký Sự cố Thực tế & Bài học Kinh nghiệm (Post-Mortem)
 
-1. **Tách chế độ build Web vs Native (`vite.config.ts` & `scripts/build-native.mjs`):**
-   - Web/PWA (`npm run build`): `base: '/'` + bật `VitePWA`.
-   - Native Electron/Capacitor (`BUILD_TARGET=native`): `base: './'` (bắt buộc để Electron `loadFile('dist/index.html')` tìm thấy assets) và **tắt `VitePWA`** để tránh Service Worker cache nhầm bundle nội bộ.
-2. **Tối ưu dung lượng Windows `.exe` an toàn (không ảnh hưởng runtime):**
-   - Bỏ bản cài đặt NSIS Setup, chỉ đóng gói 1 bản **Portable (`.exe`)** duy nhất.
-   - `"electronLanguages": ["en-US", "vi", "zh-CN"]` — loại bỏ >50 gói ngôn ngữ Chromium không dùng đến.
-   - `"!node_modules/**/*"` trong `build.files` — do Vite đã bundle 100% mã frontend vào `dist/` còn `electron/main.cjs` chỉ dùng API sẵn có của Node (`node:fs`, `node:crypto`, `node:path`) nên loại bỏ toàn bộ `node_modules` thừa khỏi `app.asar`.
-   - **Kết quả:** Giảm tổng dung lượng upload Windows từ **~227 MB (2 file)** xuống còn **~98.5 MB (1 file)** và giảm hơn 50% thời gian đóng gói (~2 phút 27 giây).
-3. **Đóng gói Android `.apk` không cần cấu hình Secrets phức tạp:**
-   - Tắt ProGuard (`minifyEnabled false`) để tránh làm hỏng reflection của Capacitor plugins (APK vẫn rất gọn ~5 MB).
-   - Gán `signingConfig signingConfigs.debug` cho `buildTypes.release` để `./gradlew assembleRelease` xuất thẳng file `.apk` đã ký, cài trực tiếp được trên mọi máy Android.
-4. **GitHub Actions đa chế độ (`.github/workflows/release.yml`):**
-   - Đẩy tag `v*` (vd `v1.2.0`): tự build song song cả Windows Portable `.exe` & Android `.apk` và tạo Release mới.
-   - Đẩy tag `win-v*` (vd `win-v1.1.0`): **chỉ build lại bản Windows `.exe`**, tự cắt tiền tố `win-` để cập nhật đè đúng file `.exe` trong Release cũ mà **giữ nguyên file `.apk`** đang chạy ổn.
-   - Hỗ trợ chạy thủ công (`workflow_dispatch`) với lựa chọn `platform: both | windows | android`.
-
----
-
-## 7. Nhật ký Sự cố Thực tế & Bài học Kinh nghiệm (Post-Mortem)
-
-Đây là **7 sự cố có thật** gặp trong quá trình làm dự án này — lưu lại để lần sau tránh ngay từ đầu:
-
-| # | Sự cố gặp phải | Nguyên nhân gốc rễ | Cách xử lý triệt để |
+| # | Sự cố thực tế đã gặp | Nguyên nhân gốc rễ | Cách xử lý dứt điểm |
 | :-: | :--- | :--- | :--- |
-| **1** | Mở lần đầu bị tạo trùng **2 bộ HSK 1 giống hệt nhau** | React 19 `<StrictMode>` gọi `useEffect` 2 lần song song ở dev mode; hàm seed async chạy đua trước khi kịp ghi cờ `localStorage`. | Dùng **singleton promise guard** (`this.seedPromise`) + **ID cố định** (`starter-deck-hsk1`, `starter-word-hsk1-1..20`) + `db.put`/`bulkPut` (idempotent 100%). |
-| **2** | Chớp nhanh dòng *"Chưa có bộ từ nào"* khi chuyển tab Trắc nghiệm | `useLiveQuery` trả về `undefined` lúc đang đọc IndexedDB, nhưng điều kiện viết gộp `!decks \|\| decks.length === 0`. | Luôn tách riêng `decks === undefined` (hiện trạng thái đang tải) với `decks.length === 0` (thật sự trống). |
-| **3** | Vừa mở Xem cách viết thì chữ **lặp mãi nét 1**, đổi chữ khác rồi quay lại mới hết | Hai `useEffect` cùng gọi `startAnimationCycle` trong 1 lượt render (trước khi state `isPlaying` kịp cập nhật) + callback `onComplete` cũ của `hanzi-writer` không bị hủy khi ngắt animation. | Xóa `useEffect` thừa (xử lý bật/tắt lặp ngay trong handler click) và dùng bộ đếm **`animTokenRef`** để hủy sạch mọi callback `onComplete` cũ. |
-| **4** | Trên điện thoại, phần Xem/Tập viết **không kéo xuống xem phía dưới được** | Gắn cứng `touch-none` lên khung ô chữ Mễ kể cả khi chỉ đang *Xem nét* (chiếm gần hết màn hình) + Modal không khóa cuộn nền và thiếu `overscroll-contain`. | Chỉ gắn `touch-none` khi `mode === 'practice'`; khi `mode === 'watch'` dùng `touch-pan-y` + `pointer-events-none`; khóa `body` overflow + bật `overscroll-contain touch-pan-y` trong Modal. |
-| **5** | Bản Windows PC `.exe` bấm loa **không ra tiếng** (trong khi Chrome và Android APK vẫn đọc bình thường) | Windows mặc định chỉ có giọng SAPI `en-US` (David/Zira), không cài gói tiếng Trung `zh-CN`; Chrome tự gọi giọng Google online còn Electron không có. | Tạo cầu Electron IPC (`preload.cjs` + `main.cjs`) tải MP3 `zh-CN` (Google TTS + dự phòng Youdao TTS), lưu cache đĩa `tts-cache` và phát bằng `<audio>` có `preservesPitch = true`. |
-| **6** | `electron-builder` báo lỗi `macro target is not defined` khi đặt `TN-HanziQuiz-${version}-${target}.${ext}` | `${target}` không phải macro hợp lệ của `electron-builder` ở cấp `win.artifactName`. | Đặt `artifactName` riêng trong từng block target (`portable.artifactName`, `nsis.artifactName`). |
-| **7** | GitHub Actions build Android `.apk` lỗi 2 lần liên tiếp | **(a)** `android-actions/setup-android@v3` gọi `sdkmanager tools` (gói `tools` cũ đã bị Google xóa). **(b)** Capacitor CLI v9 yêu cầu `Node.js >= 24` nhưng workflow đang khai báo `node-version: 22`. | **(a)** Bỏ `setup-android@v3`, dùng trực tiếp `sdkmanager` cài sẵn trên `ubuntu-latest` để chấp nhận license. **(b)** Nâng `node-version: 24` + tăng `org.gradle.jvmargs=-Xmx2048m`. |
+| **1** | Tạo trùng **2 bộ HSK 1** khi mở lần đầu | React 19 `<StrictMode>` chạy `useEffect` 2 lần song song trước khi ghi cờ `localStorage`. | Singleton promise guard + ID cố định + `put`/`bulkPut` (idempotent). |
+| **2** | Chớp chữ *"Chưa có bộ từ nào"* khi đổi tab | `useLiveQuery` trả về `undefined` lúc đang đọc DB nhưng code gộp `!decks \|\| decks.length === 0`. | Tách riêng `decks === undefined` (đang tải) và `decks.length === 0`. |
+| **3** | Mở Xem cách viết bị **lặp mãi nét 1** | 2 `useEffect` gọi chồng `animateCharacter` trong cùng 1 render + callback `onComplete` cũ chưa bị hủy. | Bỏ `useEffect` thừa + gắn bộ đếm `animTokenRef` hủy sạch mọi callback cũ. |
+| **4** | Kẹt **không kéo xuống được** trên điện thoại ở Xem/Tập viết | Gắn cứng `touch-none` lên khung chữ Mễ kể cả ở chế độ Xem + Modal thiếu khóa cuộn nền & `overscroll-contain`. | `touch-pan-y` + `pointer-events-none` khi xem nét; chỉ bật `touch-none` lúc tập viết; khóa `body` overflow có bộ đếm trong Modal. |
+| **5** | Bản Windows `.exe` **mất tiếng**, còn Android nghe **máy móc** | Windows thiếu gói SAPI `zh-CN`; Android TTS mặc định của nhiều máy là giọng tổng hợp cũ. | Thống nhất **cùng 1 nguồn MP3 `zh-CN`** (Google + Youdao) qua Electron IPC (PC) & `CapacitorHttp` + IndexedDB cache (Android) + `preservesPitch`. |
+| **6** | Electron `file://` không cho `fetch('./data/strokes/...')` | Chính sách bảo mật Chromium chặn Fetch API trên giao thức `file://`. | Thêm IPC `hanzi:read-stroke-bucket` trong `electron/main.cjs` đọc & giải nén gzip trực tiếp từ `dist/data/strokes/`. |
+| **7** | `electron-builder` báo lỗi `macro target is not defined` | `${target}` không hợp lệ ở cấp `win.artifactName`. | Khai báo `artifactName` riêng trong block `portable`. |
+| **8** | GitHub Actions build Android lỗi 2 lần liên tiếp | (a) `android-actions/setup-android@v3` gọi `sdkmanager tools` đã bị Google xóa; (b) Capacitor CLI v9 đòi `Node.js >= 24`. | Dùng trực tiếp `sdkmanager` cài sẵn trên `ubuntu-latest`, nâng `node-version: 24` và tăng Gradle heap `-Xmx2048m`. |
 
 ---
 
-## 8. Checklist nhanh khi bắt đầu một dự án App tương tự về sau
+## 7. Checklist vàng cho dự án App tiếp theo
 
-1. **Chốt mô hình dữ liệu trước khi code UI:** Nếu app cá nhân không cần chia sẻ trực tuyến, **Local-First (IndexedDB) + Export/Import JSON** là nhanh, rẻ, bền và dễ dùng nhất.
-2. **Thiết kế liên kết dữ liệu mềm dẻo ngay từ đầu:** Dùng mảng quan hệ (`deckIds[]`) thay vì 1 khóa ngoại cứng (`deckId`) nếu 1 đối tượng có khả năng nằm ở nhiều nhóm.
-3. **Seed dữ liệu mẫu phải luôn idempotent:** Dùng ID cố định + `put` + promise guard để sống sót qua React StrictMode và mở nhiều tab.
-4. **Kiểm tra khả năng OS ngay từ sớm cho tính năng đặc thù (Audio/TTS, File, Back button):**
-   - Đừng mặc định `window.speechSynthesis` chạy giống nhau giữa Chrome và Electron Windows.
-   - Đừng quên cài `@capacitor/app` để xử lý nút Back trên Android (nếu không bấm Back sẽ văng thẳng ra màn hình chính).
-5. **Tách quyền kiểm soát cảm ứng (`touch-action`) trên Mobile:** Không bao giờ để `touch-none` trên vùng lớn không cần vẽ; luôn khóa cuộn nền + `overscroll-contain` cho Modal.
-6. **Build thử bản đóng gói cục bộ (`dist:win`, `android:sync`) và kiểm thử trên cả kích thước Mobile (`390×844`)** trước khi đẩy tag Release.
-7. **Tối ưu dung lượng một cách an toàn:** Chỉ bỏ những thứ chắc chắn thừa (ngôn ngữ Chromium không dùng, `node_modules` đã được Vite bundle sẵn) — không dùng các cờ tối ưu dễ phá plugin (như bật ProGuard bừa bãi cho Capacitor).
+1. **Local-First (IndexedDB) + Backup JSON** là kiến trúc gọn, bền và nhanh nhất cho app học tập cá nhân.
+2. **Dùng mảng quan hệ (`deckIds[]`)** ngay từ đầu nếu 1 phần tử có thể thuộc nhiều danh mục.
+3. **Mọi dữ liệu lớn tĩnh (như 9.500 chữ nét viết)** nên chia thành **16–32 bucket `.json.gz`** và sinh tự động lúc build thay vì commit hàng nghìn file lẻ vào Git.
+4. **Cẩn thận giới hạn từng nền tảng:** `file://` trong Electron không chạy `fetch` cục bộ; `window.speechSynthesis` trên Electron Windows phụ thuộc giọng cài trong OS; Android cần `@capacitor/app` để xử lý nút Back và `CapacitorHttp` để gọi API ngoài không dính CORS.
+5. **Kiểm tra `touch-action` và khóa cuộn Modal trên màn hình `390×844`** ngay khi làm bất kỳ vùng tương tác vẽ/chạm nào.
+6. **Luôn test thực tế trên môi trường đích** (Electron smoke test + Browser Desktop/Mobile QA + `android:sync`) trước khi gắn tag phát hành.

@@ -1,34 +1,34 @@
 import { BookMarked, Search, Sparkles, X } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { autoGeneratePinyin, extractHanziChars } from '../../core/utils/chinese';
 import {
-  autoGeneratePinyin,
-  extractHanziChars,
-  matchesVocabQuery,
-} from '../../core/utils/chinese';
+  lookupExactOffline,
+  searchDictionarySuggestions,
+  type DictionaryMatch,
+} from '../../services/dictionary/autoFillService';
 import { COMMON_HANZI_DICT } from '../../services/seed/commonHanziDict';
 import { db } from '../../services/storage/db';
+import { SpeakButton } from '../../shared/components/SpeakButton';
 import { HanziWriterPanel } from './HanziWriterPanel';
 
-interface SuggestionItem {
+interface ActiveWritingWord {
   hanzi: string;
-  pinyin: string;
-  meaning: string;
-  sinoVietnamese?: string;
-  source: 'library' | 'dict';
+  pinyin?: string;
+  meaning?: string;
+  example?: string;
+  exampleMeaning?: string;
 }
 
 export function WritingLabView() {
   const [inputText, setInputText] = useState('学习');
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [activeWord, setActiveWord] = useState<{
-    hanzi: string;
-    pinyin?: string;
-    meaning?: string;
-  }>({
+  const [activeWord, setActiveWord] = useState<ActiveWritingWord>({
     hanzi: '学习',
     pinyin: 'xué xí',
     meaning: 'học tập',
+    example: '我喜欢学习中文。',
+    exampleMeaning: 'Tôi thích học tiếng Trung.',
   });
 
   const searchBoxRef = useRef<HTMLDivElement | null>(null);
@@ -38,7 +38,6 @@ export function WritingLabView() {
     return all.filter((v) => !v.deletedAt).sort((a, b) => b.updatedAt - a.updatedAt);
   }, []);
 
-  // Đóng danh sách gợi ý khi click ra ngoài
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
@@ -49,66 +48,18 @@ export function WritingLabView() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Gợi ý trực tiếp giống Hanzii: tìm theo Chữ Hán, Pinyin (có/không dấu/không cách) hoặc Nghĩa tiếng Việt
-  const suggestions = useMemo<SuggestionItem[]>(() => {
-    const q = inputText.trim();
-    if (!q) return [];
-
-    const results: SuggestionItem[] = [];
-    const seen = new Set<string>();
-
-    for (const v of savedVocabs ?? []) {
-      if (
-        matchesVocabQuery(
-          {
-            hanzi: v.hanzi,
-            pinyin: v.pinyin,
-            meaning: v.meaning,
-            sinoVietnamese: v.meta.sinoVietnamese,
-          },
-          q,
-        )
-      ) {
-        if (!seen.has(v.hanzi)) {
-          seen.add(v.hanzi);
-          results.push({
-            hanzi: v.hanzi,
-            pinyin: v.pinyin,
-            meaning: v.meaning,
-            sinoVietnamese: v.meta.sinoVietnamese,
-            source: 'library',
-          });
-        }
-      }
-      if (results.length >= 10) break;
-    }
-
-    if (results.length < 10) {
-      for (const entry of COMMON_HANZI_DICT) {
-        if (seen.has(entry.hanzi)) continue;
-        if (matchesVocabQuery(entry, q)) {
-          seen.add(entry.hanzi);
-          results.push({
-            hanzi: entry.hanzi,
-            pinyin: entry.pinyin,
-            meaning: entry.meaning,
-            sinoVietnamese: entry.sinoVietnamese,
-            source: 'dict',
-          });
-        }
-        if (results.length >= 10) break;
-      }
-    }
-
-    return results;
+  const suggestions = useMemo<DictionaryMatch[]>(() => {
+    return searchDictionarySuggestions(inputText, savedVocabs ?? [], 12);
   }, [inputText, savedVocabs]);
 
-  const handleSelectSuggestion = (item: SuggestionItem) => {
+  const handleSelectSuggestion = (item: DictionaryMatch) => {
     setInputText(item.hanzi);
     setActiveWord({
       hanzi: item.hanzi,
       pinyin: item.pinyin,
       meaning: item.meaning,
+      example: item.example,
+      exampleMeaning: item.exampleMeaning,
     });
     setDropdownOpen(false);
   };
@@ -117,20 +68,19 @@ export function WritingLabView() {
     const trimmed = inputText.trim();
     if (!trimmed) return;
 
-    // Nếu người dùng nhập chữ Hán trực tiếp -> xem ngay chữ Hán đó
     if (extractHanziChars(trimmed).length > 0) {
-      const exactLib = savedVocabs?.find((v) => v.hanzi === trimmed);
-      const exactDict = COMMON_HANZI_DICT.find((d) => d.hanzi === trimmed);
+      const exact = lookupExactOffline(trimmed, savedVocabs ?? []);
       setActiveWord({
         hanzi: trimmed,
-        pinyin: exactLib?.pinyin ?? exactDict?.pinyin ?? autoGeneratePinyin(trimmed),
-        meaning: exactLib?.meaning ?? exactDict?.meaning,
+        pinyin: exact?.pinyin ?? autoGeneratePinyin(trimmed),
+        meaning: exact?.meaning,
+        example: exact?.example,
+        exampleMeaning: exact?.exampleMeaning,
       });
       setDropdownOpen(false);
       return;
     }
 
-    // Nếu người dùng nhập Pinyin hoặc Nghĩa tiếng Việt -> chọn ngay gợi ý đầu tiên khớp nhất
     if (suggestions.length > 0) {
       handleSelectSuggestion(suggestions[0]);
     }
@@ -143,7 +93,7 @@ export function WritingLabView() {
           Tra cứu & Tập viết chữ Hán
         </h1>
         <p className="mt-0.5 text-sm text-slate-500">
-          Nhập <strong>Chữ Hán</strong>, <strong>Pinyin</strong> (vd: <code>ni hao</code>, <code>xuexi</code>) hoặc <strong>Nghĩa tiếng Việt</strong> (vd: <code>cảm ơn</code>, <code>uống nước</code>) để xem nét và tập viết.
+          Tra cứu trên toàn bộ Kho từ vựng & {COMMON_HANZI_DICT.length}+ từ HSK tích hợp sẵn bằng <strong>Chữ Hán</strong>, <strong>Pinyin</strong> hoặc <strong>Nghĩa tiếng Việt</strong> (đóng gói sẵn 9.574 chữ viết offline).
         </p>
       </div>
 
@@ -164,7 +114,7 @@ export function WritingLabView() {
                 if (e.key === 'Enter') handleInspectInput();
                 if (e.key === 'Escape') setDropdownOpen(false);
               }}
-              placeholder="Tìm theo chữ Hán, Pinyin hoặc nghĩa tiếng Việt..."
+              placeholder="Tìm theo chữ Hán, Pinyin (ni hao) hoặc nghĩa tiếng Việt..."
               className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-9 pl-10 text-base outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
             />
             {inputText && (
@@ -224,7 +174,7 @@ export function WritingLabView() {
                       ) : (
                         <>
                           <Sparkles className="h-3 w-3" />
-                          Gợi ý
+                          HSK
                         </>
                       )}
                     </span>
@@ -245,19 +195,41 @@ export function WritingLabView() {
               </button>
             ) : (
               <div className="px-4 py-3 text-xs text-slate-500">
-                Không có gợi ý khớp trong kho từ hoặc từ điển cơ bản. Bạn có thể dán trực tiếp chữ Hán để xem nét bất kỳ chữ nào!
+                Không có gợi ý khớp. Bạn có thể dán trực tiếp bất kỳ chữ Hán nào để xem nét offline (hỗ trợ 9.574 chữ Hán)!
               </div>
             )}
           </div>
         )}
       </div>
 
-      <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-6">
+      <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-6">
         <HanziWriterPanel
           text={activeWord.hanzi}
           pinyin={activeWord.pinyin}
           meaning={activeWord.meaning}
         />
+
+        {activeWord.example && (
+          <div className="rounded-xl border border-sky-100 bg-sky-50/50 p-3.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 space-y-1">
+                <p className="text-[11px] font-bold tracking-wide text-sky-700 uppercase">
+                  Câu ví dụ
+                </p>
+                <p className="font-hanzi text-base font-semibold text-slate-900">
+                  {activeWord.example}
+                </p>
+                <p className="text-xs font-medium text-sky-700">
+                  {autoGeneratePinyin(activeWord.example)}
+                </p>
+                {activeWord.exampleMeaning && (
+                  <p className="text-xs text-slate-600">{activeWord.exampleMeaning}</p>
+                )}
+              </div>
+              <SpeakButton text={activeWord.example} className="shrink-0" />
+            </div>
+          </div>
+        )}
       </div>
 
       {savedVocabs && savedVocabs.length > 0 && (
@@ -270,7 +242,13 @@ export function WritingLabView() {
                 type="button"
                 onClick={() => {
                   setInputText(v.hanzi);
-                  setActiveWord({ hanzi: v.hanzi, pinyin: v.pinyin, meaning: v.meaning });
+                  setActiveWord({
+                    hanzi: v.hanzi,
+                    pinyin: v.pinyin,
+                    meaning: v.meaning,
+                    example: v.meta.example,
+                    exampleMeaning: v.meta.exampleMeaning,
+                  });
                   setDropdownOpen(false);
                 }}
                 className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-sm transition ${

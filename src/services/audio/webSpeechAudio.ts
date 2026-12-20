@@ -1,7 +1,8 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { TextToSpeech } from '@capacitor-community/text-to-speech';
 import { useEffect, useState } from 'react';
 import type { IAudioProvider } from '../../core/interfaces/repositories';
+import { db } from '../storage/db';
 
 const SPEECH_RATE_STORAGE_KEY = 'tn_hanziquiz_speech_rate';
 const DEFAULT_SPEECH_RATE = 0.9;
@@ -29,6 +30,45 @@ function loadSavedRate(): number {
   return DEFAULT_SPEECH_RATE;
 }
 
+/**
+ * Tải MP3 giọng tiếng Trung chuẩn (zh-CN) trên Android thông qua CapacitorHttp
+ * (cùng 100% nguồn Google TTS + dự phòng Youdao TTS như bản Windows PC Electron).
+ */
+async function fetchAndroidMp3DataUrl(text: string): Promise<string | null> {
+  const encoded = encodeURIComponent(text);
+  const endpoints = [
+    `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=zh-CN&q=${encoded}`,
+    `https://dict.youdao.com/dictvoice?audio=${encoded}&le=zh`,
+  ];
+
+  for (const url of endpoints) {
+    try {
+      const response = await CapacitorHttp.get({
+        url,
+        responseType: 'blob',
+        connectTimeout: 6000,
+        readTimeout: 6000,
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36',
+          Accept: 'audio/mpeg, audio/*;q=0.9, */*;q=0.8',
+        },
+      });
+
+      if (response.status >= 200 && response.status < 300 && typeof response.data === 'string') {
+        const cleanBase64 = response.data.replace(/\s+/g, '');
+        if (cleanBase64.length > 500) {
+          return `data:audio/mpeg;base64,${cleanBase64}`;
+        }
+      }
+    } catch {
+      // Thử nguồn tiếp theo
+    }
+  }
+
+  return null;
+}
+
 class HybridAudioProvider implements IAudioProvider {
   private currentRate: number = loadSavedRate();
   private listeners = new Set<(rate: number) => void>();
@@ -53,6 +93,13 @@ class HybridAudioProvider implements IAudioProvider {
     return typeof window !== 'undefined' && 'speechSynthesis' in window;
   }
 
+  /**
+   * Có hỗ trợ lưu âm thanh MP3 offline đồng bộ (PC Electron & Android APK).
+   */
+  supportsOfflinePrefetch(): boolean {
+    return this.isNativeMobile() || this.hasElectronTTS();
+  }
+
   getRate(): number {
     return this.currentRate;
   }
@@ -75,6 +122,100 @@ class HybridAudioProvider implements IAudioProvider {
     };
   }
 
+  /**
+   * Lấy dataUrl MP3 (ưu tiên RAM -> IndexedDB/Disk cache -> tải mạng và lưu cache).
+   * Dùng chung nguồn Google TTS + Youdao TTS trên cả PC (.exe) lẫn Android (.apk).
+   */
+  async ensureCachedAudio(rawText: string): Promise<string | null> {
+    const text = rawText.trim().slice(0, 120);
+    if (!text) return null;
+
+    const mem = this.memoryCache.get(text);
+    if (mem) return mem;
+
+    // 1. Electron PC: main process tự quản lý cache đĩa userData/tts-cache
+    if (this.hasElectronTTS() && window.electronTTS) {
+      const dataUrl = await window.electronTTS.fetchChineseAudio(text);
+      if (dataUrl) {
+        this.memoryCache.set(text, dataUrl);
+        return dataUrl;
+      }
+      return null;
+    }
+
+    // 2. Android APK: kiểm tra cache IndexedDB trước -> chưa có thì tải qua CapacitorHttp và lưu vào IndexedDB
+    if (this.isNativeMobile()) {
+      try {
+        const cached = await db.audioCache.get(text);
+        if (cached?.dataUrl) {
+          this.memoryCache.set(text, cached.dataUrl);
+          return cached.dataUrl;
+        }
+      } catch {
+        // bỏ qua lỗi đọc cache
+      }
+
+      const fetched = await fetchAndroidMp3DataUrl(text);
+      if (fetched) {
+        this.memoryCache.set(text, fetched);
+        try {
+          await db.audioCache.put({
+            key: text,
+            dataUrl: fetched,
+            updatedAt: Date.now(),
+          });
+        } catch {
+          // bỏ qua lỗi ghi cache, vẫn trả audio để phát ngay
+        }
+        return fetched;
+      }
+    }
+
+    return null;
+  }
+
+  /**
+   * Tải trước âm thanh MP3 offline cho một danh sách từ / chữ đơn / câu ví dụ (dùng cho nút "Tải âm thanh offline" của Bộ từ).
+   */
+  async prefetchAudioBatch(
+    rawTexts: string[],
+    onProgress?: (done: number, total: number) => void,
+  ): Promise<{ cached: number; failed: number; total: number }> {
+    const uniqueTexts = Array.from(
+      new Set(rawTexts.map((t) => t.trim().slice(0, 120)).filter(Boolean)),
+    );
+    const total = uniqueTexts.length;
+    let done = 0;
+    let cached = 0;
+    let failed = 0;
+
+    onProgress?.(0, total);
+
+    // Tải lần lượt theo nhóm nhỏ 3 luồng để nhanh mà không bị chặn rate-limit
+    const CONCURRENCY = 3;
+    let cursor = 0;
+
+    const worker = async () => {
+      while (cursor < uniqueTexts.length) {
+        const idx = cursor++;
+        const text = uniqueTexts[idx];
+        try {
+          const res = await this.ensureCachedAudio(text);
+          if (res) cached += 1;
+          else failed += 1;
+        } catch {
+          failed += 1;
+        } finally {
+          done += 1;
+          onProgress?.(done, total);
+        }
+      }
+    };
+
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, total) }, () => worker()));
+    return { cached, failed, total };
+  }
+
   speak(text: string, rate?: number): void {
     const cleaned = text.trim();
     if (!cleaned) return;
@@ -83,53 +224,25 @@ class HybridAudioProvider implements IAudioProvider {
 
     this.stopAudioElement();
 
-    // 1. Trên Android APK: giữ nguyên Native Android TTS
-    if (this.isNativeMobile()) {
-      void TextToSpeech.stop()
-        .catch(() => {})
-        .finally(() => {
-          if (this.speakToken !== myToken) return;
-          void TextToSpeech.speak({
-            text: cleaned,
-            lang: 'zh-CN',
-            rate: targetRate,
-            pitch: 1.0,
-            volume: 1.0,
-            category: 'ambient',
-          }).catch(() => {
-            this.speakWeb(cleaned, targetRate);
-          });
-        });
+    // 1. Trên PC Electron VÀ Android APK: dùng chung động cơ MP3 chuẩn zh-CN + cache cục bộ
+    //    -> Giọng đọc trên PC và Điện thoại GIỐNG HỆT NHAU 100%!
+    if (this.hasElectronTTS() || this.isNativeMobile()) {
+      void this.speakMp3WithFallback(cleaned, targetRate, myToken);
       return;
     }
 
-    // 2. Trên Windows PC Electron: dùng Electron IPC tải âm thanh zh-CN + cache MP3 cục bộ
-    //    (khắc phục triệt để lỗi Windows không cài sẵn gói giọng tiếng Trung)
-    if (this.hasElectronTTS()) {
-      void this.speakElectron(cleaned, targetRate, myToken);
-      return;
-    }
-
-    // 3. Trên trình duyệt Web (Chrome/Edge/Safari)
+    // 2. Trên trình duyệt Web (Chrome/Edge/Safari)
     this.speakWeb(cleaned, targetRate);
   }
 
-  private async speakElectron(text: string, rate: number, token: number): Promise<void> {
+  private async speakMp3WithFallback(text: string, rate: number, token: number): Promise<void> {
     try {
-      let dataUrl = this.memoryCache.get(text) ?? null;
-      if (!dataUrl && window.electronTTS) {
-        dataUrl = await window.electronTTS.fetchChineseAudio(text);
-        if (dataUrl) {
-          this.memoryCache.set(text, dataUrl);
-        }
-      }
-
+      const dataUrl = await this.ensureCachedAudio(text);
       if (this.speakToken !== token) return;
 
       if (dataUrl) {
         const audio = new Audio(dataUrl);
         audio.playbackRate = Math.min(2.0, Math.max(0.4, rate));
-        // Giữ nguyên cao độ để 4 thanh điệu tiếng Trung không bị biến giọng khi chỉnh chậm/nhanh
         const audioWithPitch = audio as HTMLAudioElement & {
           preservesPitch?: boolean;
           webkitPreservesPitch?: boolean;
@@ -142,12 +255,31 @@ class HybridAudioProvider implements IAudioProvider {
         return;
       }
     } catch {
-      // Fallback sang Web Speech nếu offline và chưa cache
+      // Mất mạng với từ chưa từng cache -> rơi về giọng đọc hệ thống dự phòng
     }
 
-    if (this.speakToken === token) {
-      this.speakWeb(text, rate);
+    if (this.speakToken !== token) return;
+
+    if (this.isNativeMobile()) {
+      void TextToSpeech.stop()
+        .catch(() => {})
+        .finally(() => {
+          if (this.speakToken !== token) return;
+          void TextToSpeech.speak({
+            text,
+            lang: 'zh-CN',
+            rate,
+            pitch: 1.0,
+            volume: 1.0,
+            category: 'ambient',
+          }).catch(() => {
+            this.speakWeb(text, rate);
+          });
+        });
+      return;
     }
+
+    this.speakWeb(text, rate);
   }
 
   private speakWeb(text: string, rate: number): void {
@@ -197,7 +329,7 @@ class HybridAudioProvider implements IAudioProvider {
   }
 }
 
-export const audioProvider: IAudioProvider = new HybridAudioProvider();
+export const audioProvider = new HybridAudioProvider();
 
 export function useSpeechRate(): [number, (rate: number) => void] {
   const [rate, setRateState] = useState<number>(() => audioProvider.getRate());

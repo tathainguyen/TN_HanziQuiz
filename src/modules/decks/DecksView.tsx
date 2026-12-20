@@ -2,9 +2,12 @@ import {
   ArrowLeft,
   BookMarked,
   BookOpen,
+  CheckCircle2,
+  CloudDownload,
   Edit3,
   FileSpreadsheet,
   FolderMinus,
+  Loader2,
   PenTool,
   Play,
   Plus,
@@ -21,8 +24,12 @@ import {
   type VocabItem,
 } from '../../core/models/vocab';
 import { useBackHandler } from '../../core/navigation/backNavigation';
-import { matchesVocabQuery } from '../../core/utils/chinese';
-import { SPEECH_RATE_PRESETS, useSpeechRate } from '../../services/audio/webSpeechAudio';
+import { extractHanziChars, matchesVocabQuery } from '../../core/utils/chinese';
+import {
+  SPEECH_RATE_PRESETS,
+  audioProvider,
+  useSpeechRate,
+} from '../../services/audio/webSpeechAudio';
 import { db } from '../../services/storage/db';
 import { vocabRepository } from '../../services/storage/indexedDbRepository';
 import { SpeakButton } from '../../shared/components/SpeakButton';
@@ -48,6 +55,12 @@ export function DecksView({ onStartQuizForDeck, onInspectHanzi }: DecksViewProps
   const [editingVocab, setEditingVocab] = useState<VocabItem | null>(null);
   const [bulkModalOpen, setBulkModalOpen] = useState(false);
   const [pickModalOpen, setPickModalOpen] = useState(false);
+  const [audioPrefetchState, setAudioPrefetchState] = useState<{
+    running: boolean;
+    done: number;
+    total: number;
+    message: string | null;
+  }>({ running: false, done: 0, total: 0, message: null });
 
   // Nút Quay lại trên Android / Mobile: đang xem chi tiết bộ -> quay về danh sách bộ từ
   useBackHandler(
@@ -129,6 +142,54 @@ export function DecksView({ onStartQuizForDeck, onInspectHanzi }: DecksViewProps
     await vocabRepository.removeVocabFromDeck(deckId, item.id);
   };
 
+  const handlePrefetchDeckAudio = async (itemsInDeck: VocabItem[]) => {
+    if (itemsInDeck.length === 0 || audioPrefetchState.running) return;
+    if (!audioProvider.supportsOfflinePrefetch()) {
+      setAudioPrefetchState({
+        running: false,
+        done: 0,
+        total: 0,
+        message:
+          'Tính năng lưu MP3 offline dùng trên bản PC (.exe) và Android (.apk). Trên trình duyệt web, âm thanh phát trực tiếp.',
+      });
+      return;
+    }
+
+    const texts: string[] = [];
+    for (const item of itemsInDeck) {
+      texts.push(item.hanzi);
+      for (const ch of extractHanziChars(item.hanzi)) {
+        texts.push(ch);
+      }
+      if (item.meta.example) {
+        texts.push(item.meta.example);
+      }
+    }
+
+    setAudioPrefetchState({ running: true, done: 0, total: texts.length, message: null });
+    try {
+      const res = await audioProvider.prefetchAudioBatch(texts, (done, total) => {
+        setAudioPrefetchState({ running: true, done, total, message: null });
+      });
+      setAudioPrefetchState({
+        running: false,
+        done: res.total,
+        total: res.total,
+        message:
+          res.failed === 0
+            ? `Đã lưu sẵn ${res.cached} âm thanh (từ, chữ đơn và ví dụ) để nghe offline!`
+            : `Đã lưu ${res.cached}/${res.total} âm thanh offline (${res.failed} mục chưa tải được — kiểm tra mạng rồi thử lại).`,
+      });
+    } catch {
+      setAudioPrefetchState({
+        running: false,
+        done: 0,
+        total: 0,
+        message: 'Không tải được âm thanh offline. Kiểm tra kết nối mạng rồi thử lại.',
+      });
+    }
+  };
+
   if (selectedDeck) {
     const totalInDeck = countsByDeck.get(selectedDeck.id)?.total ?? 0;
 
@@ -140,6 +201,7 @@ export function DecksView({ onStartQuizForDeck, onInspectHanzi }: DecksViewProps
             onClick={() => {
               setSelectedDeckId(null);
               setSearchQuery('');
+              setAudioPrefetchState({ running: false, done: 0, total: 0, message: null });
             }}
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
           >
@@ -179,6 +241,28 @@ export function DecksView({ onStartQuizForDeck, onInspectHanzi }: DecksViewProps
             </div>
 
             <div className="flex flex-wrap gap-2">
+              {totalInDeck > 0 && (
+                <button
+                  type="button"
+                  disabled={audioPrefetchState.running}
+                  onClick={() =>
+                    void handlePrefetchDeckAudio(
+                      (allVocabs ?? []).filter((v) => isVocabInDeck(v, selectedDeck.id)),
+                    )
+                  }
+                  title="Tải sẵn MP3 phát âm cho toàn bộ từ, từng chữ đơn và câu ví dụ trong bộ này để dùng offline"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-60"
+                >
+                  {audioPrefetchState.running ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <CloudDownload className="h-4 w-4" />
+                  )}
+                  {audioPrefetchState.running
+                    ? `Đang tải ${audioPrefetchState.done}/${audioPrefetchState.total}`
+                    : 'Tải âm thanh offline'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setPickModalOpen(true)}
@@ -208,6 +292,13 @@ export function DecksView({ onStartQuizForDeck, onInspectHanzi }: DecksViewProps
               </button>
             </div>
           </div>
+
+          {audioPrefetchState.message && (
+            <div className="mt-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2 text-xs font-medium text-emerald-800">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              <span>{audioPrefetchState.message}</span>
+            </div>
+          )}
 
           <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:items-center">
             <div className="relative flex-1">

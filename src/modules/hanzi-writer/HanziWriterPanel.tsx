@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { autoGeneratePinyin, extractHanziChars } from '../../core/utils/chinese';
+import { loadHanziStrokeData } from '../../services/hanzi/strokeLoader';
 import { SpeakButton } from '../../shared/components/SpeakButton';
 
 interface HanziWriterPanelProps {
@@ -25,28 +26,6 @@ interface HanziWriterPanelProps {
 }
 
 type WriterMode = 'watch' | 'practice';
-
-const STROKE_CACHE_PREFIX = 'tn_hanzi_stroke_v1_';
-
-async function loadCharacterDataCached(char: string): Promise<CharacterJson> {
-  const key = `${STROKE_CACHE_PREFIX}${char}`;
-  try {
-    const cached = window.localStorage.getItem(key);
-    if (cached) {
-      return JSON.parse(cached) as CharacterJson;
-    }
-  } catch {
-    // ignore storage read error
-  }
-
-  const data = (await HanziWriter.loadCharacterData(char)) as CharacterJson;
-  try {
-    window.localStorage.setItem(key, JSON.stringify(data));
-  } catch {
-    // ignore quota error
-  }
-  return data;
-}
 
 export function HanziWriterPanel({
   text,
@@ -128,7 +107,7 @@ export function HanziWriterPanel({
     setPracticeMistakes(0);
     setPracticeStrokeNum(0);
 
-    loadCharacterDataCached(activeChar)
+    loadHanziStrokeData(activeChar)
       .then((data) => {
         if (cancelled) return;
         setCharData(data ?? null);
@@ -138,7 +117,7 @@ export function HanziWriterPanel({
         if (cancelled) return;
         setCharData(null);
         setLoadError(
-          `Không tải được dữ liệu nét viết cho chữ "${activeChar}". Kiểm tra kết nối mạng (sau khi tải 1 lần sẽ được lưu offline trên máy).`,
+          `Không tìm thấy dữ liệu nét viết cho chữ "${activeChar}".`,
         );
         setLoading(false);
       });

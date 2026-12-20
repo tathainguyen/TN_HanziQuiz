@@ -1,12 +1,23 @@
-import { Sparkles } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { BookMarked, Loader2, Sparkles } from 'lucide-react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   getVocabDeckIds,
   type CreateVocabInput,
   type Deck,
   type VocabItem,
 } from '../../../core/models/vocab';
-import { autoGeneratePinyin, convertNumberedPinyin } from '../../../core/utils/chinese';
+import {
+  autoGeneratePinyin,
+  convertNumberedPinyin,
+  extractHanziChars,
+} from '../../../core/utils/chinese';
+import {
+  autoFillVocabFields,
+  searchDictionarySuggestions,
+  type DictionaryMatch,
+} from '../../../services/dictionary/autoFillService';
+import { db } from '../../../services/storage/db';
 import { Modal } from '../../../shared/components/Modal';
 
 interface VocabFormModalProps {
@@ -37,6 +48,17 @@ export function VocabFormModal({
   const [selectedDeckIds, setSelectedDeckIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
 
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [autoFilling, setAutoFilling] = useState(false);
+  const [autoFillNotice, setAutoFillNotice] = useState<string | null>(null);
+  const suggestBoxRef = useRef<HTMLDivElement | null>(null);
+
+  const existingVocabs = useLiveQuery(async () => {
+    if (!open) return [];
+    const list = await db.vocabs.toArray();
+    return list.filter((v) => !v.deletedAt);
+  }, [open]);
+
   useEffect(() => {
     if (open) {
       setHanzi(editingItem?.hanzi ?? '');
@@ -46,6 +68,8 @@ export function VocabFormModal({
       setExample(editingItem?.meta.example ?? '');
       setExampleMeaning(editingItem?.meta.exampleMeaning ?? '');
       setNotes(editingItem?.meta.notes ?? '');
+      setSuggestOpen(false);
+      setAutoFillNotice(null);
       if (editingItem) {
         setSelectedDeckIds(getVocabDeckIds(editingItem));
       } else {
@@ -54,17 +78,78 @@ export function VocabFormModal({
     }
   }, [open, editingItem, deckId]);
 
+  useEffect(() => {
+    const onDocMouseDown = (e: MouseEvent) => {
+      if (suggestBoxRef.current && !suggestBoxRef.current.contains(e.target as Node)) {
+        setSuggestOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocMouseDown);
+    return () => document.removeEventListener('mousedown', onDocMouseDown);
+  }, []);
+
+  const suggestions = useMemo(() => {
+    if (!hanzi.trim()) return [];
+    return searchDictionarySuggestions(hanzi, existingVocabs ?? [], 8);
+  }, [hanzi, existingVocabs]);
+
+  const handleSelectSuggestion = (item: DictionaryMatch) => {
+    setHanzi(item.hanzi);
+    setPinyin(item.pinyin || autoGeneratePinyin(item.hanzi));
+    setMeaning(item.meaning);
+    if (item.sinoVietnamese) setSinoVietnamese(item.sinoVietnamese);
+    if (item.example) setExample(item.example);
+    if (item.exampleMeaning) setExampleMeaning(item.exampleMeaning);
+    setSuggestOpen(false);
+    setAutoFillNotice(
+      item.example
+        ? 'Đã điền đầy đủ Chữ Hán, Pinyin, Nghĩa và Câu ví dụ!'
+        : 'Đã điền Chữ Hán, Pinyin và Nghĩa tiếng Việt!',
+    );
+  };
+
   const handleHanziChange = (val: string) => {
     setHanzi(val);
-    if (!editingItem && !pinyin.trim()) {
+    setSuggestOpen(true);
+    setAutoFillNotice(null);
+    // Chỉ tự điền nhanh Pinyin khi người dùng nhập trực tiếp chữ Hán
+    if (!editingItem && !pinyin.trim() && extractHanziChars(val).length > 0) {
       const auto = autoGeneratePinyin(val);
       if (auto) setPinyin(auto);
     }
   };
 
-  const handleAutoFillPinyin = () => {
-    const auto = autoGeneratePinyin(hanzi);
-    if (auto) setPinyin(auto);
+  const handleFullAutoFill = async () => {
+    const trimmed = hanzi.trim();
+    if (!trimmed) return;
+
+    // Nếu người dùng gõ Pinyin hoặc Nghĩa tiếng Việt vào ô Chữ Hán -> lấy ngay gợi ý khớp nhất!
+    if (extractHanziChars(trimmed).length === 0 && suggestions.length > 0) {
+      handleSelectSuggestion(suggestions[0]);
+      return;
+    }
+
+    setAutoFilling(true);
+    setAutoFillNotice(null);
+    setSuggestOpen(false);
+    try {
+      const res = await autoFillVocabFields(trimmed, existingVocabs ?? []);
+      if (res.pinyin) setPinyin(res.pinyin);
+      if (res.meaning) setMeaning(res.meaning);
+      if (res.sinoVietnamese) setSinoVietnamese(res.sinoVietnamese);
+      if (res.example) setExample(res.example);
+      if (res.exampleMeaning) setExampleMeaning(res.exampleMeaning);
+
+      if (res.source === 'dict' || res.source === 'library') {
+        setAutoFillNotice('Đã tự điền đầy đủ Pinyin, Nghĩa, Hán Việt và Câu ví dụ!');
+      } else if (res.source === 'online') {
+        setAutoFillNotice('Đã tự điền Pinyin và dịch nhanh Nghĩa tiếng Việt (từ ngoài HSK).');
+      } else {
+        setAutoFillNotice('Đã tự điền Pinyin (chưa có nghĩa trong từ điển — kiểm tra mạng hoặc tự nhập nghĩa).');
+      }
+    } finally {
+      setAutoFilling(false);
+    }
   };
 
   const handlePinyinChange = (val: string) => {
@@ -114,36 +199,86 @@ export function VocabFormModal({
       open={open}
       onClose={onClose}
       title={editingItem ? 'Sửa từ vựng' : 'Thêm từ vựng mới'}
-      subtitle="Mẹo: Gõ số thanh điệu như ni3 hao3 sẽ tự động đổi thành nǐ hǎo"
+      subtitle="Nhập chữ Hán, Pinyin (ni hao) hoặc nghĩa Việt (xin chào) để hiện gợi ý và tự điền trọn bộ"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1.5 block text-sm font-semibold text-slate-700">
-              Chữ Hán (Hanzi) <span className="text-sky-600">*</span>
-            </label>
+          <div ref={suggestBoxRef} className="relative">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label className="text-sm font-semibold text-slate-700">
+                Chữ Hán (hoặc tìm Pinyin/Nghĩa) <span className="text-sky-600">*</span>
+              </label>
+            </div>
             <input
               type="text"
               required
               autoFocus
               value={hanzi}
+              onFocus={() => setSuggestOpen(true)}
               onChange={(e) => handleHanziChange(e.target.value)}
-              placeholder="Ví dụ: 学习"
-              className="font-hanzi w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xl outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
+              placeholder="Ví dụ: 学习, xuexi, học tập..."
+              className="font-hanzi w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-lg outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
             />
+
+            {suggestOpen && suggestions.length > 0 && (
+              <div className="absolute inset-x-0 top-full z-40 mt-1 max-h-56 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl">
+                {suggestions.map((item) => (
+                  <button
+                    key={`${item.source}-${item.hanzi}`}
+                    type="button"
+                    onClick={() => handleSelectSuggestion(item)}
+                    className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition hover:bg-sky-50"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="font-hanzi text-base font-bold text-slate-900">
+                          {item.hanzi}
+                        </span>
+                        <span className="text-xs font-semibold text-sky-700">{item.pinyin}</span>
+                      </div>
+                      <p className="truncate text-xs text-slate-600">{item.meaning}</p>
+                    </div>
+                    <span
+                      className={`inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                        item.source === 'library'
+                          ? 'bg-sky-50 text-sky-700'
+                          : 'bg-emerald-50 text-emerald-700'
+                      }`}
+                    >
+                      {item.source === 'library' ? (
+                        <>
+                          <BookMarked className="h-2.5 w-2.5" />
+                          Kho
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="h-2.5 w-2.5" />
+                          Đủ VD
+                        </>
+                      )}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div>
-            <div className="mb-1.5 flex items-center justify-between">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
               <label className="text-sm font-semibold text-slate-700">Pinyin</label>
               <button
                 type="button"
-                onClick={handleAutoFillPinyin}
-                disabled={!hanzi.trim()}
-                className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-xs font-medium text-sky-600 transition hover:bg-sky-50 disabled:opacity-40"
+                onClick={() => void handleFullAutoFill()}
+                disabled={!hanzi.trim() || autoFilling}
+                title="Tự động điền Pinyin, Nghĩa tiếng Việt, Hán Việt và Câu ví dụ"
+                className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-100 disabled:opacity-40"
               >
-                <Sparkles className="h-3.5 w-3.5" />
-                Tự điền
+                {autoFilling ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5" />
+                )}
+                {autoFilling ? 'Đang điền...' : 'Tự điền tất cả'}
               </button>
             </div>
             <input
@@ -151,10 +286,16 @@ export function VocabFormModal({
               value={pinyin}
               onChange={(e) => handlePinyinChange(e.target.value)}
               placeholder="Ví dụ: xué xí (hoặc xue2 xi2)"
-              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3 text-sm outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
             />
           </div>
         </div>
+
+        {autoFillNotice && (
+          <div className="rounded-xl border border-sky-100 bg-sky-50/70 px-3 py-2 text-xs font-medium text-sky-800">
+            {autoFillNotice}
+          </div>
+        )}
 
         <div>
           <label className="mb-1.5 block text-sm font-semibold text-slate-700">

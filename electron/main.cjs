@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const zlib = require('node:zlib');
 
 // Đảm bảo chỉ chạy 1 cửa sổ ứng dụng cùng lúc
 const gotLock = app.requestSingleInstanceLock();
@@ -50,7 +51,6 @@ async function getChineseAudioDataUrl(rawText) {
   const hash = crypto.createHash('sha1').update(text).digest('hex');
   const cacheFile = path.join(cacheDir, `${hash}.mp3`);
 
-  // 1. Đọc từ cache đĩa nếu đã từng nghe từ này
   try {
     const cached = await fs.readFile(cacheFile);
     if (cached.byteLength > 400) {
@@ -60,7 +60,6 @@ async function getChineseAudioDataUrl(rawText) {
     // Chưa có trong cache
   }
 
-  // 2. Tải từ nguồn âm thanh tiếng Trung (ưu tiên Google TTS -> dự phòng Youdao TTS)
   const encoded = encodeURIComponent(text);
   const endpoints = [
     `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=zh-CN&q=${encoded}`,
@@ -83,8 +82,73 @@ async function getChineseAudioDataUrl(rawText) {
   return null;
 }
 
+/**
+ * Đọc bucket nét chữ Hán nén gzip đóng gói sẵn trong dist/data/strokes/ (tránh lỗi fetch file:// trong Electron).
+ */
+async function readStrokeBucket(bucketIndex) {
+  const idx = Number(bucketIndex);
+  if (!Number.isInteger(idx) || idx < 0 || idx >= 32) return null;
+  const filename = `b${String(idx).padStart(2, '0')}.json.gz`;
+  const candidates = [
+    path.join(__dirname, '..', 'dist', 'data', 'strokes', filename),
+    path.join(__dirname, '..', 'public', 'data', 'strokes', filename),
+  ];
+
+  for (const filePath of candidates) {
+    try {
+      const gzBuffer = await fs.readFile(filePath);
+      const jsonText = zlib.gunzipSync(gzBuffer).toString('utf8');
+      return JSON.parse(jsonText);
+    } catch {
+      // Thử đường dẫn tiếp theo
+    }
+  }
+  return null;
+}
+
+/**
+ * Dịch nhanh Trung -> Việt dự phòng cho các từ hiếm không nằm trong từ điển offline nhúng sẵn.
+ */
+async function translateZhToVi(rawText) {
+  const text = String(rawText || '').trim().slice(0, 120);
+  if (!text) return null;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=vi&dt=t&q=${encodeURIComponent(text)}`;
+    const response = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+      },
+    });
+    if (!response.ok) return null;
+    const data = await response.json();
+    if (!Array.isArray(data) || !Array.isArray(data[0])) return null;
+    const translated = data[0]
+      .map((seg) => (Array.isArray(seg) && typeof seg[0] === 'string' ? seg[0] : ''))
+      .join('')
+      .trim();
+    return translated || null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 ipcMain.handle('tts:fetch-chinese-audio', async (_event, text) => {
   return getChineseAudioDataUrl(text);
+});
+
+ipcMain.handle('hanzi:read-stroke-bucket', async (_event, bucketIndex) => {
+  return readStrokeBucket(bucketIndex);
+});
+
+ipcMain.handle('dict:translate-zh-vi', async (_event, text) => {
+  return translateZhToVi(text);
 });
 
 function createMainWindow() {
@@ -107,7 +171,6 @@ function createMainWindow() {
 
   mainWindow.setMenuBarVisibility(false);
 
-  // Mở liên kết ngoài bằng trình duyệt mặc định của hệ thống
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('http://') || url.startsWith('https://')) {
       shell.openExternal(url);
