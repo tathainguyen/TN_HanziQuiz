@@ -101,6 +101,13 @@ export interface AppBackupPayload {
   exportedAt: string;
   decks: Deck[];
   items: VocabItem[];
+  /** Mẹo liên tưởng cá nhân theo từng chữ Hán đơn (tùy chọn — tương thích ngược 100%) */
+  charMnemonics?: Record<string, string>;
+  /** Tiến độ học 60 bộ thủ cốt lõi HSK 1–3 (tùy chọn — tương thích ngược 100%) */
+  radicalProgress?: Record<
+    string,
+    { mastered: boolean; correct: number; wrong: number; updatedAt: number }
+  >;
 }
 
 export const DECK_COLORS = [

@@ -15,14 +15,17 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { autoGeneratePinyin, extractHanziChars } from '../../core/utils/chinese';
+import type { RelatedHskChar } from '../../services/hanzi/hanziDecomposition';
 import { loadHanziStrokeData } from '../../services/hanzi/strokeLoader';
 import { SpeakButton } from '../../shared/components/SpeakButton';
+import { HanziDecompositionCard } from './HanziDecompositionCard';
 
 interface HanziWriterPanelProps {
   text: string;
   pinyin?: string;
   meaning?: string;
   compact?: boolean;
+  onSelectRelatedChar?: (item: RelatedHskChar) => void;
 }
 
 type WriterMode = 'watch' | 'practice';
@@ -32,6 +35,7 @@ export function HanziWriterPanel({
   pinyin,
   meaning,
   compact = false,
+  onSelectRelatedChar,
 }: HanziWriterPanelProps) {
   const chars = useMemo(() => extractHanziChars(text), [text]);
   const charPinyins = useMemo(() => chars.map((ch) => autoGeneratePinyin(ch)), [chars]);
@@ -666,6 +670,14 @@ export function HanziWriterPanel({
             ))}
           </div>
         </div>
+      )}
+
+      {/* Giải mã & Chiết tự chữ Hán (Hình thanh / Hội ý / Tượng hình + Bộ thủ + Mẹo nhớ cá nhân) */}
+      {activeChar && (
+        <HanziDecompositionCard
+          char={activeChar}
+          onSelectRelatedChar={onSelectRelatedChar}
+        />
       )}
     </div>
   );

@@ -47,9 +47,9 @@ const STUDY_MODES_ROADMAP: StudyModeDescriptor[] = [
   },
   {
     id: 'hanzi_writer',
-    name: 'Tra cứu & Tập viết chữ Hán (kiểu Hanzii)',
+    name: 'Tập viết, Giải mã Chiết tự & 60 Bộ thủ HSK 1–3',
     description:
-      'Đóng gói sẵn 9.574 chữ offline, tìm theo Hán/Pinyin/Nghĩa có gợi ý, lặp nét liên tục, đọc từng chữ hoặc cả từ.',
+      'Đóng gói sẵn 9.574 chữ nét viết & chiết tự offline (Hình thanh/Hội ý/Tượng hình), mẹo liên tưởng cá nhân, cùng bộ 60 bộ thủ có Lật thẻ & Trắc nghiệm riêng.',
     minWords: 1,
     status: 'active',
   },
@@ -347,7 +347,7 @@ export function SettingsView() {
             </h2>
           </div>
           <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-bold text-sky-700">
-            v1.6.0
+            v1.7.0
           </span>
         </div>
         <div className="mt-3 grid grid-cols-1 gap-3 text-xs text-slate-600 sm:grid-cols-2">

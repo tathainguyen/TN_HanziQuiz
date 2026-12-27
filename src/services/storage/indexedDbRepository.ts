@@ -13,6 +13,12 @@ import {
 import { createId } from '../../core/utils/chinese';
 import { lookupHsk3Exact } from '../dictionary/hsk3Loader';
 import { HSK1_STARTER_DECK } from '../seed/starterData';
+import {
+  getAllCharMnemonics,
+  getAllRadicalProgress,
+  mergeImportedCharMnemonics,
+  mergeImportedRadicalProgress,
+} from './charStudyStore';
 import { db } from './db';
 
 const SEED_FLAG_KEY = 'tn_hanziquiz_seeded_v1';
@@ -316,6 +322,11 @@ class IndexedDbVocabRepository implements IVocabRepository {
     await db.vocabs.delete(id);
   }
 
+  async bulkDeleteVocabs(ids: string[]): Promise<void> {
+    if (ids.length === 0) return;
+    await db.vocabs.bulkDelete(ids);
+  }
+
   async addVocabsToDeck(deckId: string, vocabIds: string[]): Promise<void> {
     if (!deckId || vocabIds.length === 0) return;
     const now = Date.now();
@@ -373,12 +384,16 @@ class IndexedDbVocabRepository implements IVocabRepository {
 
   async exportBackup(): Promise<AppBackupPayload> {
     const [decks, items] = await Promise.all([this.getDecks(), this.getAllVocabs()]);
+    const charMnemonics = getAllCharMnemonics();
+    const radicalProgress = getAllRadicalProgress();
     return {
       schemaVersion: SCHEMA_VERSION,
       app: 'TN_HanziQuiz',
       exportedAt: new Date().toISOString(),
       decks,
       items,
+      ...(Object.keys(charMnemonics).length > 0 ? { charMnemonics } : {}),
+      ...(Object.keys(radicalProgress).length > 0 ? { radicalProgress } : {}),
     };
   }
 
@@ -411,6 +426,9 @@ class IndexedDbVocabRepository implements IVocabRepository {
         await db.vocabs.bulkPut(normalizedItems);
       }
     });
+
+    mergeImportedCharMnemonics(payload.charMnemonics, mode);
+    mergeImportedRadicalProgress(payload.radicalProgress, mode);
 
     return {
       decksCount: payload.decks.length,

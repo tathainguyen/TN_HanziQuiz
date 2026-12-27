@@ -177,7 +177,7 @@ export function App() {
           </span>
         </div>
         <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700">
-          v1.6
+          v1.7
         </span>
       </header>
 
@@ -214,7 +214,9 @@ export function App() {
                   onInspectHanzi={(word) => setInspectWord(word)}
                 />
               )}
-              {activeTab === 'writing' && <WritingLabView />}
+              {activeTab === 'writing' && (
+                <WritingLabView onInspectHanzi={(word) => setInspectWord(word)} />
+              )}
               {activeTab === 'settings' && <SettingsView />}
             </>
           )}

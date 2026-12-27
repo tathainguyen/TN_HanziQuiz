@@ -30,7 +30,7 @@ Tải phiên bản mới nhất tại **[GitHub Releases](https://github.com/tat
   - Gõ Chữ Hán, Pinyin hoặc Nghĩa tiếng Việt ngay ở ô Chữ Hán để nhận gợi ý trực tiếp từ **3.189 từ chuẩn HSK 3.0 (Cấp 1–4)** + Kho từ của bạn.
   - Chọn gợi ý hoặc bấm **Tự điền tất cả** để điền Pinyin, **Loại từ** (`Danh từ`, `Động từ`, `Tính từ`, `Trợ từ`, `Lượng từ`...), Nghĩa tiếng Việt và tự động lấy **Câu ví dụ + Bản dịch tiếng Việt** (qua Tatoeba + dịch đa tầng Google Translate / MyMemory / dự phòng bản tiếng Anh).
   - Hỗ trợ chọn nhanh 12 loại từ chuẩn hoặc nhập tay tự do mọi trường.
-- **Nhập hàng loạt:** Dán nhanh danh sách 20+ từ từ Excel/Notepad (2 cột tự sinh Pinyin hoặc 3–4 cột).
+- **Nhập & Xóa hàng loạt:** Dán nhanh danh sách 20+ từ từ Excel/Notepad (2 cột tự sinh Pinyin hoặc 3–4 cột), và chế độ **Xóa hàng loạt** chọn nhiều từ (hoặc chọn tất cả đang lọc) để dọn kho nhanh chóng.
 
 ### 2. Bộ từ
 - Gom từ vựng thành từng bài học hoặc chủ đề; hỗ trợ **Chọn từ có sẵn trong Kho**, **Thêm thủ công** hoặc **Nhập hàng loạt**.
@@ -41,7 +41,7 @@ Tải phiên bản mới nhất tại **[GitHub Releases](https://github.com/tat
 ### 3. Lật thẻ Flashcard (Học chữ Hán & SRS)
 - Chọn học từ 1/nhiều **Bộ từ**, **Toàn bộ Kho từ vựng** hoặc lọc riêng **Chỉ từ cần ôn SRS** (chưa thuộc vững hoặc đến hạn ôn).
 - **11 chiều lật thẻ linh hoạt** giữa Chữ Hán, Pinyin và Nghĩa (có sẵn **Hỗn hợp ngẫu nhiên** và chế độ chuyên luyện nhớ mặt chữ **Pinyin + Nghĩa → Hán**).
-- Thẻ lật 3D mượt (không lóe đáp án khi chuyển thẻ), tự hiện nút nghe ở mặt trước khi có Hán/Pinyin (ẩn khi chỉ có Nghĩa), mặt sau hiện đầy đủ Hán – Pinyin – Loại từ – Nghĩa – Câu ví dụ kèm nút loa và nút **Xem cách viết (W)**.
+- Thẻ lật 3D mượt (không lóe đáp án khi chuyển thẻ), tự hiện nút nghe ở mặt trước khi có Hán/Pinyin (ẩn khi chỉ có Nghĩa), có nút **Gợi ý bộ thủ** (không lộ mặt chữ Hán) khi học chiều nhớ chữ; mặt sau hiện đầy đủ Hán – Pinyin – Loại từ – Nghĩa – **Chiết tự nhanh** – Câu ví dụ kèm nút loa và nút **Xem cách viết (W)**.
 - Đánh giá **Đã thuộc / Chưa thuộc** (bấm nút, phím tắt PC `1`/`2`/`←`/`→`, hoặc vuốt trái/phải trên điện thoại), cập nhật tiến độ SRS và hỗ trợ **Lật lại riêng các thẻ chưa thuộc**.
 
 ### 4. Trắc nghiệm
@@ -51,11 +51,12 @@ Tải phiên bản mới nhất tại **[GitHub Releases](https://github.com/tat
 - Câu hỏi bắt đầu từ **Chữ Hán** hoặc **Pinyin** có sẵn phát âm trước khi trả lời; câu hỏi bắt đầu từ **Nghĩa** chỉ hiện phát âm sau khi chọn đáp án.
 - Đảo câu **Fisher-Yates** (tránh lặp thứ tự vòng trước), đảo 4 đáp án, đáp án nhiễu cùng số chữ Hán; sau khi trả lời hiện đầy đủ Loại từ, khối **Câu ví dụ (Chữ Hán + Pinyin + Nghĩa + nút nghe)**, mở xem nét chữ ngay và hỗ trợ **Ôn lại riêng các từ vừa sai**.
 
-### 5. Tập viết
-- Tra cứu đồng bộ toàn bộ Kho từ vựng & **3.189 từ chuẩn HSK 3.0 (Cấp 1–4)** bằng Chữ Hán, Pinyin hoặc Nghĩa tiếng Việt kèm gợi ý, Loại từ, cấp độ HSK và câu ví dụ minh họa; chọn nhanh **10 từ gần nhất trong Kho**.
+### 5. Tập viết, Giải mã Chiết tự & Học 60 Bộ thủ (HSK 1–3)
+- **Tra cứu & Tập viết:** Tra cứu đồng bộ toàn bộ Kho từ vựng & **3.189 từ chuẩn HSK 3.0 (Cấp 1–4)** bằng Chữ Hán, Pinyin hoặc Nghĩa tiếng Việt kèm gợi ý, Loại từ, cấp độ HSK và câu ví dụ minh họa; chọn nhanh **10 từ gần nhất trong Kho**.
 - **Đóng gói sẵn 9.574 chữ Hán offline** (32 gói JSON thuần — không phụ thuộc `.gz` hay `DecompressionStream`): xem nét và tập viết tức thì không cần mạng trên cả PC và Android.
-- Tách từ ghép thành từng chữ đơn kèm Pinyin riêng; hỗ trợ **nghe từng chữ đơn** hoặc **nghe cả từ**.
-- Xem nét tự động lặp liên tục (Tạm dừng/Tiếp tục, Viết lại, Chạy từng nét, 3 tốc độ viết, tô màu bộ thủ, dải thứ tự nét `1 → N`) và chế độ **Tập viết tương tác** chấm từng nét.
+- **Giải mã & Chiết tự chữ Hán (offline 9.574 chữ):** Tự động phân tích **Hình thanh (Chỉ Ý + Chỉ Âm)** / **Hội ý** / **Tượng hình**, tách rõ bố cục & từng bộ thủ tiếng Việt, gợi ý **chữ cùng gốc âm/bộ thủ trong HSK 1–3** và hỗ trợ tự ghi **Mẹo liên tưởng cá nhân** theo từng chữ đơn (đồng bộ theo file sao lưu JSON).
+- **Khu Học 60 Bộ thủ cốt lõi HSK 1–3:** Chia 6 nhóm chủ đề, tách riêng khỏi Kho từ vựng (không làm lẫn đề trắc nghiệm từ vựng), có đủ bảng tra cứu kèm chữ HSK minh họa, **Lật thẻ 3D bộ thủ**, **Trắc nghiệm bộ thủ** và lưu tiến độ Đã thuộc/Chưa thuộc theo file JSON.
+- Tách từ ghép thành từng chữ đơn kèm Pinyin riêng; hỗ trợ **nghe từng chữ đơn** hoặc **nghe cả từ**; xem nét tự động lặp liên tục và chế độ **Tập viết tương tác** chấm từng nét.
 
 ### 6. Phát âm đồng bộ PC & Android + Sao lưu JSON
 - **Giọng đọc PC & Android giống hệt nhau:** Cả Windows `.exe` và Android `.apk` dùng chung nguồn MP3 `zh-CN` chuẩn Phổ Thông (Google TTS + dự phòng Youdao TTS), kiểm tra đúng `Content-Type` âm thanh trước khi lưu cache cục bộ (thư mục đĩa trên PC / IndexedDB trên Android), dự phòng giọng hệ thống khi mất mạng với từ chưa cache.
@@ -89,8 +90,8 @@ Tải phiên bản mới nhất tại **[GitHub Releases](https://github.com/tat
     ├── services/
     │   ├── audio/                          # Hybrid MP3 Audio đồng bộ PC & Android
     │   ├── dictionary/                     # hsk3-1-4.json (3.189 từ + Loại từ nhúng thẳng), autoFillService (Tatoeba + dịch đa tầng)
-    │   ├── hanzi/                          # strokeLoader.ts (32 file JSON thuần offline)
-    │   └── storage/                        # Dexie v2, IndexedDB repository, Backup JSON + Android Share
+    │   ├── hanzi/                          # strokeLoader.ts (32 file JSON thuần), hanziDecomposition.json (9.574 chữ), radicalsData.ts (60 bộ thủ)
+    │   └── storage/                        # Dexie v2, IndexedDB repository, charStudyStore (mẹo nhớ & bộ thủ), Backup JSON + Android Share
     ├── modules/                            # library / decks / flashcard / quiz / hanzi-writer / settings
     ├── shared/                             # Modal, SpeakButton
     └── App.tsx                             # Điều hướng PC Sidebar, Mobile Bottom Nav & Android Back
@@ -123,11 +124,11 @@ npm run android:sync
 
 ```bash
 # Phát hành cả Windows Portable (.exe) và Android (.apk)
-git tag v1.6.0 && git push origin v1.6.0
+git tag v1.7.0 && git push origin v1.7.0
 
 # Cập nhật riêng bản Windows (.exe) hoặc riêng bản Android (.apk) vào Release có sẵn
-git tag win-v1.6.0 && git push origin win-v1.6.0
-git tag apk-v1.6.0 && git push origin apk-v1.6.0
+git tag win-v1.7.0 && git push origin win-v1.7.0
+git tag apk-v1.7.0 && git push origin apk-v1.7.0
 ```
 
 ---

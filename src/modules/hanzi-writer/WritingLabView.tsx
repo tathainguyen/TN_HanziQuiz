@@ -1,4 +1,4 @@
-import { BookMarked, Loader2, Search, Sparkles, X } from 'lucide-react';
+import { BookMarked, Loader2, PenTool, Puzzle, Search, Sparkles, X } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { autoGeneratePinyin, extractHanziChars } from '../../core/utils/chinese';
@@ -12,6 +12,11 @@ import { getLoadedHsk3Entries } from '../../services/dictionary/hsk3Loader';
 import { db } from '../../services/storage/db';
 import { SpeakButton } from '../../shared/components/SpeakButton';
 import { HanziWriterPanel } from './HanziWriterPanel';
+import { RadicalsStudyView } from './RadicalsStudyView';
+
+interface WritingLabViewProps {
+  onInspectHanzi: (word: { hanzi: string; pinyin?: string; meaning?: string }) => void;
+}
 
 interface ActiveWritingWord {
   hanzi: string;
@@ -25,7 +30,8 @@ interface ActiveWritingWord {
 
 const TOTAL_HSK_COUNT = getLoadedHsk3Entries().length;
 
-export function WritingLabView() {
+export function WritingLabView({ onInspectHanzi }: WritingLabViewProps) {
+  const [labTab, setLabTab] = useState<'writer' | 'radicals'>('writer');
   const [inputText, setInputText] = useState('学习');
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [loadingExample, setLoadingExample] = useState(false);
@@ -136,17 +142,56 @@ export function WritingLabView() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
-          Tra cứu & Tập viết chữ Hán
-        </h1>
-        <p className="mt-0.5 text-sm text-slate-500">
-          Tra cứu trên toàn bộ Kho từ vựng &{' '}
-          <strong>{TOTAL_HSK_COUNT.toLocaleString('vi-VN')} từ chuẩn HSK 3.0 (Cấp 1–4)</strong> bằng{' '}
-          <strong>Chữ Hán</strong>, <strong>Pinyin</strong> hoặc <strong>Nghĩa tiếng Việt</strong>{' '}
-          (đóng gói sẵn 9.574 chữ viết offline).
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
+            {labTab === 'writer' ? 'Tra cứu & Tập viết chữ Hán' : 'Học 60 Bộ thủ cốt lõi (HSK 1–3)'}
+          </h1>
+          <p className="mt-0.5 text-sm text-slate-500">
+            {labTab === 'writer' ? (
+              <>
+                Tra cứu trên Kho từ vựng &amp;{' '}
+                <strong>{TOTAL_HSK_COUNT.toLocaleString('vi-VN')} từ HSK 3.0</strong>, giải mã chiết tự bộ thủ và tập viết 9.574 chữ offline.
+              </>
+            ) : (
+              'Ghi nhớ 60 bộ thủ phổ biến nhất bằng bảng tra cứu, lật thẻ 3D và trắc nghiệm bộ thủ.'
+            )}
+          </p>
+        </div>
+
+        {/* Chuyển gọn 2 chế độ con ngay trong Tập viết (không thêm tab thứ 7 trên Mobile) */}
+        <div className="grid shrink-0 grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-2xs">
+          <button
+            type="button"
+            onClick={() => setLabTab('writer')}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+              labTab === 'writer'
+                ? 'bg-sky-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+          >
+            <PenTool className="h-3.5 w-3.5" />
+            Viết &amp; Chiết tự
+          </button>
+          <button
+            type="button"
+            onClick={() => setLabTab('radicals')}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+              labTab === 'radicals'
+                ? 'bg-sky-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+          >
+            <Puzzle className="h-3.5 w-3.5" />
+            Học 60 Bộ thủ
+          </button>
+        </div>
       </div>
+
+      {labTab === 'radicals' ? (
+        <RadicalsStudyView onInspectChar={onInspectHanzi} />
+      ) : (
+        <>
 
       {/* Ô tìm kiếm kèm danh sách gợi ý kiểu Hanzii */}
       <div ref={searchBoxRef} className="relative">
@@ -265,6 +310,19 @@ export function WritingLabView() {
           text={activeWord.hanzi}
           pinyin={activeWord.pinyin}
           meaning={formattedMeaning}
+          onSelectRelatedChar={(rel) => {
+            const exact = lookupExactOffline(rel.hanzi, savedVocabs ?? []);
+            setInputText(rel.hanzi);
+            selectWordWithOptionalOnlineExample({
+              hanzi: rel.hanzi,
+              pinyin: exact?.pinyin ?? rel.pinyin,
+              meaning: exact?.meaning ?? rel.meaning,
+              partOfSpeech: exact?.partOfSpeech,
+              hskLevel: exact?.hskLevel ?? rel.hskLevel,
+              example: exact?.example,
+              exampleMeaning: exact?.exampleMeaning,
+            });
+          }}
         />
 
         {activeWord.example ? (
@@ -329,6 +387,8 @@ export function WritingLabView() {
             ))}
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

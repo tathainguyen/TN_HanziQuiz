@@ -2,8 +2,10 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
+  Lightbulb,
   PenTool,
   Play,
+  Puzzle,
   RotateCcw,
   RotateCw,
   Settings2,
@@ -26,8 +28,13 @@ import {
 } from '../../core/models/flashcard';
 import { getVocabDeckIds, type VocabItem } from '../../core/models/vocab';
 import { useBackHandler } from '../../core/navigation/backNavigation';
-import { autoGeneratePinyin } from '../../core/utils/chinese';
+import { autoGeneratePinyin, extractHanziChars } from '../../core/utils/chinese';
 import { audioProvider } from '../../services/audio/webSpeechAudio';
+import {
+  buildFlashcardRadicalHint,
+  decomposeHanziChar,
+} from '../../services/hanzi/hanziDecomposition';
+import { getCharMnemonic } from '../../services/storage/charStudyStore';
 import { db } from '../../services/storage/db';
 import { vocabRepository } from '../../services/storage/indexedDbRepository';
 import { SpeakButton } from '../../shared/components/SpeakButton';
@@ -141,6 +148,7 @@ export function FlashcardView({
   const [cards, setCards] = useState<FlashcardItem[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const [showRadicalHint, setShowRadicalHint] = useState(false);
   const [records, setRecords] = useState<FlashcardReviewRecord[]>([]);
   const [sessionResult, setSessionResult] = useState<FlashcardSessionResult | null>(null);
 
@@ -231,6 +239,7 @@ export function FlashcardView({
       setCards(generated);
       setCurrentIndex(0);
       setFlipped(false);
+      setShowRadicalHint(false);
       setRecords([]);
       setSessionResult(null);
       startedAtRef.current = Date.now();
@@ -269,6 +278,7 @@ export function FlashcardView({
       if (currentIndex + 1 < cards.length) {
         setCurrentIndex((i) => i + 1);
         setFlipped(false);
+        setShowRadicalHint(false);
       } else {
         const knownCount = nextRecords.filter((r) => r.known).length;
         const total = cards.length;
@@ -299,6 +309,7 @@ export function FlashcardView({
     if (currentIndex <= 0) return;
     setCurrentIndex((i) => i - 1);
     setFlipped(false);
+    setShowRadicalHint(false);
   }, [currentIndex]);
 
   // Phím tắt PC trong lúc học Flashcard
@@ -599,6 +610,20 @@ export function FlashcardView({
     const knownSoFar = records.filter((r) => r.known).length;
     const forgottenSoFar = records.length - knownSoFar;
     const directionLabel = `${formatFaceLabel(currentCard.frontFormat)} → ${formatFaceLabel(currentCard.backFormat)}`;
+    const canShowRadicalHintOnFront =
+      currentCard.backFormat === 'hanzi' ||
+      currentCard.backFormat === 'hanzi_meaning' ||
+      currentCard.backFormat === 'hanzi_pinyin';
+    const frontHints = canShowRadicalHintOnFront
+      ? buildFlashcardRadicalHint(currentCard.vocab.hanzi)
+      : [];
+    const backDecompositions = Array.from(new Set(extractHanziChars(currentCard.vocab.hanzi)))
+      .map((ch) => ({
+        char: ch,
+        info: decomposeHanziChar(ch),
+        mnemonic: getCharMnemonic(ch),
+      }))
+      .filter((x) => x.info !== null || Boolean(x.mnemonic));
 
     return (
       <div className="mx-auto max-w-2xl space-y-5">
@@ -667,16 +692,65 @@ export function FlashcardView({
               <div className="my-6 flex flex-col items-center justify-center gap-4">
                 {renderCardFaceContent(currentCard.vocab, currentCard.frontFormat)}
 
-                {currentCard.frontAllowAudio && (
-                  <div
-                    className="flex items-center justify-center gap-2"
-                    onClick={(e) => e.stopPropagation()}
-                  >
+                <div
+                  className="flex flex-wrap items-center justify-center gap-2"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {currentCard.frontAllowAudio && (
                     <SpeakButton
                       text={currentCard.vocab.hanzi}
                       label="Nghe phát âm"
                       showRateControl
                     />
+                  )}
+                  {canShowRadicalHintOnFront && frontHints.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowRadicalHint((v) => !v)}
+                      className={`inline-flex h-8 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition ${
+                        showRadicalHint
+                          ? 'border-sky-500 bg-sky-50 text-sky-800'
+                          : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-sky-200 hover:bg-sky-50 hover:text-sky-700'
+                      }`}
+                    >
+                      <Puzzle className="h-3.5 w-3.5" />
+                      {showRadicalHint ? 'Ẩn gợi ý bộ thủ' : 'Gợi ý bộ thủ'}
+                    </button>
+                  )}
+                </div>
+
+                {/* Hộp Gợi ý bộ thủ không lộ mặt chữ Hán (chỉ hiện khi bấm nút) */}
+                {canShowRadicalHintOnFront && showRadicalHint && frontHints.length > 0 && (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full max-w-md space-y-1.5 rounded-2xl border border-sky-200/80 bg-sky-50/70 p-3 text-left text-xs"
+                  >
+                    <p className="flex items-center gap-1 font-bold text-sky-800">
+                      <Lightbulb className="h-3.5 w-3.5 text-sky-600" />
+                      Gợi ý cấu tạo bộ thủ (tự ráp ra chữ Hán):
+                    </p>
+                    {frontHints.map((hint) => (
+                      <div key={hint.charIndex} className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-bold text-slate-500">
+                          Chữ {hint.charIndex} ({hint.layoutLabel}):
+                        </span>
+                        {hint.parts.length > 0 ? (
+                          hint.parts.map((part, pIdx) => (
+                            <span
+                              key={`${part.symbol}-${pIdx}`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-white px-2 py-0.5 text-slate-800"
+                            >
+                              <span className="font-hanzi text-sm font-bold">{part.symbol}</span>
+                              {part.meaning && (
+                                <span className="text-[11px] text-slate-500">({part.meaning})</span>
+                              )}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-slate-600">{hint.fallbackNote}</span>
+                        )}
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
@@ -754,6 +828,59 @@ export function FlashcardView({
                     Xem cách viết (W)
                   </button>
                 </div>
+
+                {/* Khối Chiết tự nhanh & Mẹo nhớ cá nhân trên mặt sau */}
+                {backDecompositions.length > 0 && (
+                  <div
+                    className="space-y-1.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 text-left text-xs"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <p className="flex items-center gap-1 text-[11px] font-bold tracking-wide text-slate-500 uppercase">
+                      <Puzzle className="h-3.5 w-3.5 text-sky-600" />
+                      Chiết tự nhanh
+                    </p>
+                    <div className="space-y-1">
+                      {backDecompositions.map(({ char, info, mnemonic }) => (
+                        <div key={char} className="space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-hanzi text-base font-bold text-slate-900">
+                              {char}
+                            </span>
+                            {info && info.parts.length > 0 ? (
+                              <>
+                                <span className="text-slate-400">=</span>
+                                {info.parts.map((p, idx) => (
+                                  <span
+                                    key={`${p.symbol}-${idx}`}
+                                    className="inline-flex items-center gap-1 rounded-md bg-white px-1.5 py-0.5 text-[11px] text-slate-700 ring-1 ring-slate-200"
+                                  >
+                                    <span className="font-hanzi font-bold">{p.symbol}</span>
+                                    {p.meaning && (
+                                      <span className="text-slate-500">({p.meaning})</span>
+                                    )}
+                                  </span>
+                                ))}
+                                <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700">
+                                  {info.etymologyLabel}
+                                </span>
+                              </>
+                            ) : (
+                              info?.explanationVi && (
+                                <span className="text-slate-600">{info.explanationVi}</span>
+                              )
+                            )}
+                          </div>
+                          {mnemonic && (
+                            <p className="flex items-center gap-1 pl-5 text-[11px] font-medium text-sky-800">
+                              <Lightbulb className="h-3 w-3 shrink-0 text-sky-600" />
+                              {mnemonic}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* Khối Câu ví dụ kèm nút nghe */}
                 {currentCard.vocab.meta.example && (

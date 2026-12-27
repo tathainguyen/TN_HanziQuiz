@@ -1,4 +1,6 @@
 import {
+  Check,
+  CheckSquare,
   Edit3,
   FileSpreadsheet,
   PenTool,
@@ -11,6 +13,7 @@ import {
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useState } from 'react';
 import { getVocabDeckIds, type VocabItem } from '../../core/models/vocab';
+import { useBackHandler } from '../../core/navigation/backNavigation';
 import { autoGeneratePinyin, matchesVocabQuery } from '../../core/utils/chinese';
 import { SPEECH_RATE_PRESETS, useSpeechRate } from '../../services/audio/webSpeechAudio';
 import { db } from '../../services/storage/db';
@@ -31,6 +34,20 @@ export function LibraryView({ onInspectHanzi }: LibraryViewProps) {
   const [vocabModalOpen, setVocabModalOpen] = useState(false);
   const [editingVocab, setEditingVocab] = useState<VocabItem | null>(null);
   const [bulkModalOpen, setBulkModalOpen] = useState(false);
+
+  // Chế độ chọn nhiều để xóa hàng loạt trong Kho từ vựng
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [deletingBulk, setDeletingBulk] = useState(false);
+
+  useBackHandler(
+    selectMode,
+    () => {
+      setSelectMode(false);
+      setSelectedIds([]);
+    },
+    40,
+  );
 
   const decks = useLiveQuery(async () => {
     const list = await db.decks.orderBy('createdAt').reverse().toArray();
@@ -80,6 +97,37 @@ export function LibraryView({ onInspectHanzi }: LibraryViewProps) {
       return;
     }
     await vocabRepository.deleteVocab(item.id);
+    setSelectedIds((prev) => prev.filter((id) => id !== item.id));
+  };
+
+  const toggleSelectId = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  };
+
+  const handleSelectAllFiltered = () => {
+    const visibleIds = filteredVocabs.map((v) => v.id);
+    setSelectedIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.length === 0 || deletingBulk) return;
+    if (
+      !window.confirm(
+        `Xóa vĩnh viễn ${selectedIds.length} từ vựng đã chọn khỏi Kho từ vựng và tất cả các Bộ từ? Thao tác này không thể hoàn tác.`,
+      )
+    ) {
+      return;
+    }
+    setDeletingBulk(true);
+    try {
+      await vocabRepository.bulkDeleteVocabs(selectedIds);
+      setSelectedIds([]);
+      setSelectMode(false);
+    } finally {
+      setDeletingBulk(false);
+    }
   };
 
   return (
@@ -93,6 +141,26 @@ export function LibraryView({ onInspectHanzi }: LibraryViewProps) {
         </div>
 
         <div className="flex flex-wrap gap-2">
+          {allVocabs && allVocabs.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectMode((v) => {
+                  const next = !v;
+                  if (!next) setSelectedIds([]);
+                  return next;
+                });
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-sm font-semibold shadow-xs transition ${
+                selectMode
+                  ? 'border-sky-500 bg-sky-50 text-sky-700'
+                  : 'border-slate-200 bg-white text-slate-700 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700'
+              }`}
+            >
+              <CheckSquare className="h-4 w-4" />
+              {selectMode ? 'Thoát chọn nhiều' : 'Xóa hàng loạt'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setBulkModalOpen(true)}
@@ -114,6 +182,56 @@ export function LibraryView({ onInspectHanzi }: LibraryViewProps) {
           </button>
         </div>
       </div>
+
+      {/* Thanh thao tác Xóa hàng loạt khi đang bật chế độ chọn nhiều */}
+      {selectMode && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-sky-200 bg-sky-50/80 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-bold text-slate-800">
+              Đã chọn <span className="text-sky-700">{selectedIds.length}</span> từ
+            </span>
+            <button
+              type="button"
+              onClick={handleSelectAllFiltered}
+              disabled={filteredVocabs.length === 0}
+              className="rounded-lg border border-sky-200 bg-white px-2.5 py-1 text-xs font-semibold text-sky-700 transition hover:bg-sky-100 disabled:opacity-40"
+            >
+              Chọn tất cả đang lọc ({filteredVocabs.length})
+            </button>
+            {selectedIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedIds([])}
+                className="rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-white"
+              >
+                Bỏ chọn
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectMode(false);
+                setSelectedIds([]);
+              }}
+              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              disabled={selectedIds.length === 0 || deletingBulk}
+              onClick={() => void handleBulkDelete()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-rose-700 disabled:opacity-40"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              {deletingBulk ? 'Đang xóa...' : `Xóa ${selectedIds.length} từ đã chọn`}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Thanh tìm kiếm + Lọc theo bộ + Chỉnh tốc độ đọc */}
       <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
@@ -201,24 +319,35 @@ export function LibraryView({ onInspectHanzi }: LibraryViewProps) {
                 ? Math.round(((item.progress?.correctCount ?? 0) / totalAttempts) * 100)
                 : null;
 
+            const isSelected = selectMode && selectedIds.includes(item.id);
+
             return (
               <div
                 key={item.id}
-                className="group flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs transition hover:border-sky-200 hover:shadow-sm"
+                onClick={selectMode ? () => toggleSelectId(item.id) : undefined}
+                className={`group flex flex-col justify-between rounded-2xl border p-4 shadow-xs transition ${
+                  selectMode
+                    ? isSelected
+                      ? 'cursor-pointer border-sky-500 bg-sky-50/50 ring-1 ring-sky-500'
+                      : 'cursor-pointer border-slate-200/80 bg-white hover:border-sky-300'
+                    : 'border-slate-200/80 bg-white hover:border-sky-200 hover:shadow-sm'
+                }`}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-baseline gap-2.5">
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={(e) => {
+                          if (selectMode) return;
+                          e.stopPropagation();
                           onInspectHanzi({
                             hanzi: item.hanzi,
                             pinyin: item.pinyin,
                             meaning: item.meaning,
-                          })
-                        }
-                        title="Bấm để xem cách viết & tập viết"
+                          });
+                        }}
+                        title={selectMode ? 'Chạm để chọn / bỏ chọn' : 'Bấm để xem cách viết & tập viết'}
                         className="font-hanzi text-2xl font-bold text-slate-900 transition hover:text-sky-700"
                       >
                         {item.hanzi}
@@ -256,46 +385,60 @@ export function LibraryView({ onInspectHanzi }: LibraryViewProps) {
                   </div>
 
                   <div className="flex shrink-0 flex-col items-end gap-1.5">
-                    <div className="flex items-center gap-1">
-                      <SpeakButton text={item.hanzi} />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onInspectHanzi({
-                            hanzi: item.hanzi,
-                            pinyin: item.pinyin,
-                            meaning: item.meaning,
-                          })
-                        }
-                        title="Xem cách viết & tập viết từng nét"
-                        className="inline-flex h-8 items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-100 active:scale-95"
+                    {selectMode ? (
+                      <div
+                        className={`flex h-6 w-6 items-center justify-center rounded-lg border transition ${
+                          isSelected
+                            ? 'border-sky-600 bg-sky-600 text-white'
+                            : 'border-slate-300 bg-white'
+                        }`}
                       >
-                        <PenTool className="h-3.5 w-3.5" />
-                        <span className="hidden sm:inline">Viết</span>
-                      </button>
-                    </div>
+                        {isSelected && <Check className="h-4 w-4" />}
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex items-center gap-1">
+                          <SpeakButton text={item.hanzi} />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onInspectHanzi({
+                                hanzi: item.hanzi,
+                                pinyin: item.pinyin,
+                                meaning: item.meaning,
+                              })
+                            }
+                            title="Xem cách viết & tập viết từng nét"
+                            className="inline-flex h-8 items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-100 active:scale-95"
+                          >
+                            <PenTool className="h-3.5 w-3.5" />
+                            <span className="hidden sm:inline">Viết</span>
+                          </button>
+                        </div>
 
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingVocab(item);
-                          setVocabModalOpen(true);
-                        }}
-                        title="Sửa từ"
-                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-                      >
-                        <Edit3 className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteVocab(item)}
-                        title="Xóa vĩnh viễn khỏi Kho"
-                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingVocab(item);
+                              setVocabModalOpen(true);
+                            }}
+                            title="Sửa từ"
+                            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                          >
+                            <Edit3 className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteVocab(item)}
+                            title="Xóa vĩnh viễn khỏi Kho"
+                            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </>
+                    )}
                   </div>
                 </div>
 
