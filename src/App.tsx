@@ -1,9 +1,10 @@
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
-import { BookMarked, GraduationCap, Layers, PenTool, Settings } from 'lucide-react';
+import { BookMarked, GraduationCap, Layers, PenTool, Settings, SquareStack } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { dispatchBackAction, useBackHandler } from './core/navigation/backNavigation';
 import { DecksView } from './modules/decks/DecksView';
+import { FlashcardView } from './modules/flashcard/FlashcardView';
 import { HanziWriterModal } from './modules/hanzi-writer/HanziWriterModal';
 import { WritingLabView } from './modules/hanzi-writer/WritingLabView';
 import { LibraryView } from './modules/library/LibraryView';
@@ -12,7 +13,7 @@ import { SettingsView } from './modules/settings/SettingsView';
 import { ensureHsk3DictionaryLoaded } from './services/dictionary/hsk3Loader';
 import { vocabRepository } from './services/storage/indexedDbRepository';
 
-type NavTab = 'library' | 'decks' | 'quiz' | 'writing' | 'settings';
+type NavTab = 'library' | 'decks' | 'flashcard' | 'quiz' | 'writing' | 'settings';
 
 const NAV_ITEMS: Array<{
   id: NavTab;
@@ -22,6 +23,7 @@ const NAV_ITEMS: Array<{
 }> = [
   { id: 'library', label: 'Kho từ vựng', mobileLabel: 'Kho từ', icon: BookMarked },
   { id: 'decks', label: 'Bộ từ', mobileLabel: 'Bộ từ', icon: Layers },
+  { id: 'flashcard', label: 'Lật thẻ', mobileLabel: 'Lật thẻ', icon: SquareStack },
   { id: 'quiz', label: 'Trắc nghiệm', mobileLabel: 'Trắc nghiệm', icon: GraduationCap },
   { id: 'writing', label: 'Tập viết', mobileLabel: 'Tập viết', icon: PenTool },
   { id: 'settings', label: 'Cài đặt', mobileLabel: 'Cài đặt', icon: Settings },
@@ -31,6 +33,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('decks');
   const [tabHistory, setTabHistory] = useState<NavTab[]>([]);
   const [quizTargetDeckId, setQuizTargetDeckId] = useState<string | null>(null);
+  const [flashcardTargetDeckId, setFlashcardTargetDeckId] = useState<string | null>(null);
   const [inspectWord, setInspectWord] = useState<{
     hanzi: string;
     pinyin?: string;
@@ -112,6 +115,11 @@ export function App() {
     navigateToTab('quiz');
   };
 
+  const handleStartFlashcardForDeck = (deckId: string) => {
+    setFlashcardTargetDeckId(deckId);
+    navigateToTab('flashcard');
+  };
+
   return (
     <div className="min-h-screen bg-[#f3f7fb] text-slate-900">
       {/* Sidebar dành cho PC / Tablet (md+) */}
@@ -169,7 +177,7 @@ export function App() {
           </span>
         </div>
         <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700">
-          v1.5
+          v1.6
         </span>
       </header>
 
@@ -188,6 +196,14 @@ export function App() {
               {activeTab === 'decks' && (
                 <DecksView
                   onStartQuizForDeck={handleStartQuizForDeck}
+                  onStartFlashcardForDeck={handleStartFlashcardForDeck}
+                  onInspectHanzi={(word) => setInspectWord(word)}
+                />
+              )}
+              {activeTab === 'flashcard' && (
+                <FlashcardView
+                  initialDeckId={flashcardTargetDeckId}
+                  onClearInitialDeck={() => setFlashcardTargetDeckId(null)}
                   onInspectHanzi={(word) => setInspectWord(word)}
                 />
               )}
@@ -206,8 +222,8 @@ export function App() {
       </main>
 
       {/* Bottom Navigation cố định cho Mobile (< md) */}
-      <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-1.5 pt-1.5 backdrop-blur-md md:hidden">
-        <div className="grid grid-cols-5 gap-0.5">
+      <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-0.5 pt-1.5 backdrop-blur-md md:hidden">
+        <div className="grid grid-cols-6 gap-0">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -216,12 +232,12 @@ export function App() {
                 key={item.id}
                 type="button"
                 onClick={() => navigateToTab(item.id)}
-                className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-semibold transition ${
+                className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1.5 text-[9.5px] leading-tight tracking-tight font-semibold transition ${
                   active ? 'text-sky-600' : 'text-slate-500'
                 }`}
               >
-                <Icon className="h-5 w-5" />
-                <span className="truncate">{item.mobileLabel}</span>
+                <Icon className="h-5 w-5 shrink-0" />
+                <span className="max-w-full truncate">{item.mobileLabel}</span>
               </button>
             );
           })}

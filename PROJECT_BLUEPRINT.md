@@ -1,6 +1,6 @@
 # 📘 TN HanziQuiz — Hồ Sơ Kiến Trúc, Tính Năng, Tối Ưu & Bài Học Kinh Nghiệm
 
-Tài liệu ghi chép toàn diện mọi chi tiết bên trong dự án **TN HanziQuiz (v1.5.0)** — từ công nghệ, thư viện, kiến trúc dữ liệu, các tính năng lớn đến từng chi tiết UX nhỏ, cách tối ưu đóng gói cho tới **toàn bộ các sự cố thực tế đã gặp và cách xử lý dứt điểm** — dùng làm tài liệu tham khảo cho các dự án ứng dụng đa nền tảng về sau.
+Tài liệu ghi chép toàn diện mọi chi tiết bên trong dự án **TN HanziQuiz (v1.6.0)** — từ công nghệ, thư viện, kiến trúc dữ liệu, các tính năng lớn đến từng chi tiết UX nhỏ, cách tối ưu đóng gói cho tới **toàn bộ các sự cố thực tế đã gặp và cách xử lý dứt điểm** — dùng làm tài liệu tham khảo cho các dự án ứng dụng đa nền tảng về sau.
 
 ---
 
@@ -71,7 +71,7 @@ Tài liệu ghi chép toàn diện mọi chi tiết bên trong dự án **TN Han
 └── src/
     ├── core/
     │   ├── interfaces/                     # IVocabRepository, IAudioProvider, StudyModeDescriptor
-    │   ├── models/                         # Deck, VocabItem (deckIds[], meta.partOfSpeech, progress SRS), PART_OF_SPEECH_OPTIONS
+    │   ├── models/                         # Deck, VocabItem (deckIds[], meta.partOfSpeech, progress SRS), QuizConfig, FlashcardConfig
     │   ├── navigation/                     # backNavigation.ts (LIFO priority stack cho nút Back Android)
     │   └── utils/                          # Fisher-Yates shuffle, tìm kiếm không dấu (gồm Loại từ), đổi dấu Pinyin số, bulk parser
     ├── services/
@@ -80,9 +80,9 @@ Tài liệu ghi chép toàn diện mọi chi tiết bên trong dự án **TN Han
     │   ├── hanzi/                          # strokeLoader.ts (đọc 32 gói JSON thuần offline qua IPC/fetch)
     │   ├── seed/                           # starterData.ts (20 từ mẫu HSK 1) + commonHanziDict.ts (254 từ HSK kèm ví dụ)
     │   └── storage/                        # db.ts (Dexie v2), indexedDbRepository.ts (CRUD, backfill, backup JSON), backupTransfer.ts
-    ├── modules/                            # library / decks / quiz / hanzi-writer / settings
+    ├── modules/                            # library / decks / flashcard / quiz / hanzi-writer / settings
     ├── shared/                             # Modal (khóa cuộn nền + Back handler), SpeakButton (kèm nút đổi tốc độ nhanh)
-    └── App.tsx                             # PC Sidebar, Mobile Bottom Nav 5 tab, Android Back + Double-back-to-exit
+    └── App.tsx                             # PC Sidebar, Mobile Bottom Nav 6 tab, Android Back + Double-back-to-exit
 ```
 
 ### 3.2. Schema dữ liệu tương thích ngược & Mở rộng an toàn
@@ -112,21 +112,29 @@ Tài liệu ghi chép toàn diện mọi chi tiết bên trong dự án **TN Han
 - **Nút "Tải âm thanh offline"** trong chi tiết từng bộ: tải trước hàng loạt (3 luồng song song kèm tiến độ `x/y`) toàn bộ MP3 của từ vựng, từng chữ đơn và câu ví dụ vào cache thiết bị để học offline hoàn toàn.
 - Gỡ từ khỏi bộ / xóa bộ chỉ gỡ liên kết, bảo toàn dữ liệu gốc trong Kho.
 
-### 4.3. Trắc nghiệm (`QuizView` + `quizEngine.ts`)
+### 4.3. Lật thẻ Flashcard (`FlashcardView` + `flashcardEngine.ts`)
+- Chọn nguồn từ 1/nhiều Bộ từ, **Toàn bộ Kho từ vựng** hoặc bật lọc **Chỉ từ cần ôn SRS** (`streak < 2` hoặc đến hạn `nextReviewAt <= now`).
+- **11 chế độ lật thẻ** giữa Chữ Hán, Pinyin và Nghĩa, bao gồm **Hỗn hợp ngẫu nhiên** và chế độ chuyên luyện nhớ mặt chữ **Pinyin + Nghĩa → Hán**.
+- Hiệu ứng lật thẻ 3D bằng CSS Grid chồng mặt (`grid-area: 1 / 1`) chống tràn/cắt câu ví dụ dài, tách `pointer-events` giữa 2 mặt và gắn `key={currentCard.id}` để chuyển thẻ mới không bao giờ bị lóe đáp án mặt sau.
+- Mặt trước tự bật loa với thẻ có Hán/Pinyin (ẩn khi chỉ có Nghĩa), có tùy chọn **Tự động phát âm**; mặt sau hiện đáp án chính + đầy đủ thông tin từ + Loại từ + Câu ví dụ (kèm nút nghe) + nút **Xem cách viết (W)**.
+- Hỗ trợ đánh giá **Chưa thuộc / Đã thuộc** (nút bấm, vuốt trái/phải trên điện thoại, phím tắt PC `Space`, `1`/`←`, `2`/`→`, `A`, `W`), cập nhật thẳng tiến độ SRS trong IndexedDB và nút **Lật lại riêng các thẻ chưa thuộc**.
+
+### 4.4. Trắc nghiệm (`QuizView` + `quizEngine.ts`)
 - Chọn nguồn từ 1/nhiều Bộ từ hoặc **Toàn bộ Kho từ vựng**.
 - 10 chế độ hỏi – đáp; đặt **Hỗn hợp ngẫu nhiên** ở vị trí đầu tiên và chọn sẵn mặc định.
+- **Tùy chọn "Chỉ hiện nghĩa đáp án sau khi chọn":** Với các kiểu đáp án có kèm sẵn nghĩa (`Hán → Pinyin + Nghĩa`, `Pinyin → Hán + Nghĩa` và các câu tương ứng trong Hỗn hợp), ẩn dòng nghĩa trước khi trả lời (kèm khử trùng đáp án nhiễu theo phần hiển thị trước khi chọn để tránh 2 đáp án giống nhau trước lúc bấm) rồi hiện nghĩa ngay sau khi trả lời; các kiểu không liên quan giữ nguyên.
 - Đảo câu **Fisher-Yates** + `shuffleAvoidingPreviousOrder` (làm lại không lặp thứ tự cũ) + đảo 4 đáp án + **Smart Distractors** (khử trùng nội dung và ưu tiên ghép từ cùng số chữ Hán).
 - **Phát âm thông minh:** Hiện loa trước khi trả lời với câu hỏi bắt đầu bằng **Chữ Hán** và **Pinyin**; ẩn trước khi trả lời với câu hỏi bắt đầu bằng **Nghĩa**.
 - Sau khi chọn đáp án: hiện đầy đủ từ + nhãn **Loại từ** + ghi chú + khối **Câu ví dụ (Chữ Hán + Pinyin tự động + Nghĩa Việt + nút nghe câu ví dụ)** + nút **Xem cách viết (W)**.
 - Phím tắt PC (`1`–`4`, `Enter`/`Space`, `W`, `Esc`), tổng kết kết quả và nút **Ôn lại riêng các từ vừa sai**.
 
-### 4.4. Tra cứu & Tập viết (`WritingLabView` + `HanziWriterPanel`)
+### 4.5. Tra cứu & Tập viết (`WritingLabView` + `HanziWriterPanel`)
 - Tra cứu đồng bộ bằng Chữ Hán / Pinyin (có/không dấu) / Nghĩa tiếng Việt trên toàn bộ Kho từ + **3.189 từ chuẩn HSK 3.0 (Cấp 1–4)** kèm Loại từ, cấp độ HSK và câu ví dụ minh họa; khu **Chọn nhanh 10 từ gần nhất trong Kho** gọn gàng.
 - **9.574 chữ Hán đóng gói sẵn offline** qua 32 file JSON thuần (~940 KB/file) đọc trực tiếp bằng `JSON.parse`/`res.json()` trong vài mili-giây, không phụ thuộc `.gz` hay `DecompressionStream`.
 - Tách từ ghép thành từng thẻ chữ đơn kèm Pinyin riêng; **2 nút phát âm riêng biệt**: *Nghe chữ đơn đang chọn* và *Nghe cả từ*.
 - Xem nét tự động lặp liên tục (nghỉ 950ms giữa các vòng) + Tạm dừng/Tiếp tục/Viết lại/Chạy từng nét/3 tốc độ viết/Nét mờ/Tô màu bộ thủ/Dải minh họa thứ tự từng nét `1 → N` + chế độ **Tập viết tương tác** chấm từng nét và gợi ý sau 2 lần sai.
 
-### 4.5. Phát âm đồng bộ PC & Android (`HybridAudioProvider`)
+### 4.6. Phát âm đồng bộ PC & Android (`HybridAudioProvider`)
 - **Đồng nhất giọng đọc 100% giữa PC (`.exe`) và Android (`.apk`):** Cả 2 nền tảng đều tải cùng nguồn MP3 `zh-CN` tự nhiên (**Google TTS → dự phòng Youdao TTS**) và cùng kiểm tra `Content-Type` (`audio/*` / `octet-stream`) trước khi lưu cache:
   - PC Electron: tải qua Node `fetch` trong `main.cjs`, cache đĩa tại `userData/tts-cache/*.mp3`.
   - Android APK: tải qua `CapacitorHttp.get({ responseType: 'blob' })`, cache bền vững trong IndexedDB (`db.audioCache`).

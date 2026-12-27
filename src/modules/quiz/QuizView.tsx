@@ -41,7 +41,7 @@ type QuizPhase = 'setup' | 'playing' | 'summary';
 
 const OPTION_KEYS = ['A', 'B', 'C', 'D'] as const;
 
-function renderOptionContent(option: QuizOption, format: AnswerFormat) {
+function renderOptionContent(option: QuizOption, format: AnswerFormat, revealMeaning: boolean) {
   switch (format) {
     case 'hanzi':
       return <span className="font-hanzi text-2xl font-bold text-slate-900">{option.hanzi}</span>;
@@ -53,7 +53,9 @@ function renderOptionContent(option: QuizOption, format: AnswerFormat) {
       return (
         <div className="flex flex-col text-left">
           <span className="text-base font-bold text-sky-700">{option.pinyin}</span>
-          <span className="mt-0.5 text-sm font-medium text-slate-600">{option.meaning}</span>
+          {revealMeaning && (
+            <span className="mt-0.5 text-sm font-medium text-slate-600">{option.meaning}</span>
+          )}
         </div>
       );
     case 'hanzi_pinyin':
@@ -67,14 +69,25 @@ function renderOptionContent(option: QuizOption, format: AnswerFormat) {
       return (
         <div className="flex flex-col text-left">
           <span className="font-hanzi text-xl font-bold text-slate-900">{option.hanzi}</span>
-          <span className="mt-0.5 text-sm font-medium text-slate-600">{option.meaning}</span>
+          {revealMeaning && (
+            <span className="mt-0.5 text-sm font-medium text-slate-600">{option.meaning}</span>
+          )}
         </div>
       );
   }
 }
 
-function getPromptBadgeLabel(question: QuizQuestion): string {
+function getPromptBadgeLabel(
+  question: QuizQuestion,
+  hideAnswerMeaningUntilAnswered: boolean,
+): string {
   const promptMap = { hanzi: 'Chữ Hán', pinyin: 'Pinyin', meaning: 'Nghĩa Việt' } as const;
+  if (hideAnswerMeaningUntilAnswered && question.answerFormat === 'pinyin_meaning') {
+    return `${promptMap[question.promptField]} → Pinyin (+ Nghĩa sau khi chọn)`;
+  }
+  if (hideAnswerMeaningUntilAnswered && question.answerFormat === 'hanzi_meaning') {
+    return `${promptMap[question.promptField]} → Chữ Hán (+ Nghĩa sau khi chọn)`;
+  }
   const answerMap: Record<AnswerFormat, string> = {
     hanzi: 'Chữ Hán',
     pinyin: 'Pinyin',
@@ -108,6 +121,7 @@ export function QuizView({
   const [shuffleQuestions, setShuffleQuestions] = useState(true);
   const [shuffleOptions, setShuffleOptions] = useState(true);
   const [smartDistractors, setSmartDistractors] = useState(true);
+  const [hideAnswerMeaningUntilAnswered, setHideAnswerMeaningUntilAnswered] = useState(false);
   const [questionCount, setQuestionCount] = useState<number | 'all'>('all');
 
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
@@ -178,6 +192,7 @@ export function QuizView({
           shuffleQuestions,
           shuffleOptions,
           smartDistractors,
+          hideAnswerMeaningUntilAnswered,
           questionCount: onlyWrongVocabs ? 'all' : questionCount,
           onlyWrongVocabs,
         },
@@ -202,6 +217,7 @@ export function QuizView({
       shuffleQuestions,
       shuffleOptions,
       smartDistractors,
+      hideAnswerMeaningUntilAnswered,
       questionCount,
     ],
   );
@@ -419,7 +435,7 @@ export function QuizView({
             <h2 className="text-sm font-bold text-slate-900">3. Đảo lộn thứ tự & Độ khó</h2>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 hover:bg-slate-50">
               <input
                 type="checkbox"
@@ -456,6 +472,23 @@ export function QuizView({
               <div>
                 <p className="text-sm font-semibold text-slate-800">Đáp án nhiễu thông minh</p>
                 <p className="text-xs text-slate-500">Ưu tiên ghép từ cùng số chữ Hán</p>
+              </div>
+            </label>
+
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3 hover:bg-slate-50">
+              <input
+                type="checkbox"
+                checked={hideAnswerMeaningUntilAnswered}
+                onChange={(e) => setHideAnswerMeaningUntilAnswered(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-sky-600"
+              />
+              <div>
+                <p className="text-sm font-semibold text-slate-800">
+                  Chỉ hiện nghĩa đáp án sau khi chọn
+                </p>
+                <p className="text-xs text-slate-500">
+                  Ẩn nghĩa trước khi trả lời với kiểu Hán → Pinyin + Nghĩa &amp; Pinyin → Hán + Nghĩa (các kiểu khác giữ nguyên)
+                </p>
               </div>
             </label>
           </div>
@@ -549,7 +582,7 @@ export function QuizView({
         <div className="rounded-3xl border border-slate-200/80 bg-white p-6 text-center shadow-sm sm:p-8">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700">
             <Shuffle className="h-3 w-3 text-sky-600" />
-            {getPromptBadgeLabel(currentQuestion)}
+            {getPromptBadgeLabel(currentQuestion, hideAnswerMeaningUntilAnswered)}
           </span>
 
           <div className="mt-6 mb-4 flex min-h-[84px] flex-col items-center justify-center">
@@ -633,7 +666,11 @@ export function QuizView({
                 </span>
 
                 <div className="min-w-0 flex-1">
-                  {renderOptionContent(option, currentQuestion.answerFormat)}
+                  {renderOptionContent(
+                    option,
+                    currentQuestion.answerFormat,
+                    !hideAnswerMeaningUntilAnswered || answered,
+                  )}
                 </div>
 
                 {answered && option.isCorrect && (

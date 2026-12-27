@@ -41,7 +41,11 @@ function resolveQuestionStyle(mode: QuizDirectionMode): {
   };
 }
 
-function getOptionSignature(item: VocabItem, format: AnswerFormat): string {
+function getOptionSignature(
+  item: VocabItem,
+  format: AnswerFormat,
+  hideAnswerMeaningUntilAnswered = false,
+): string {
   switch (format) {
     case 'hanzi':
       return item.hanzi.trim().toLowerCase();
@@ -50,11 +54,15 @@ function getOptionSignature(item: VocabItem, format: AnswerFormat): string {
     case 'meaning':
       return item.meaning.trim().toLowerCase();
     case 'pinyin_meaning':
-      return `${item.pinyin.trim().toLowerCase()}|${item.meaning.trim().toLowerCase()}`;
+      return hideAnswerMeaningUntilAnswered
+        ? item.pinyin.trim().toLowerCase()
+        : `${item.pinyin.trim().toLowerCase()}|${item.meaning.trim().toLowerCase()}`;
     case 'hanzi_pinyin':
       return `${item.hanzi.trim().toLowerCase()}|${item.pinyin.trim().toLowerCase()}`;
     case 'hanzi_meaning':
-      return `${item.hanzi.trim().toLowerCase()}|${item.meaning.trim().toLowerCase()}`;
+      return hideAnswerMeaningUntilAnswered
+        ? item.hanzi.trim().toLowerCase()
+        : `${item.hanzi.trim().toLowerCase()}|${item.meaning.trim().toLowerCase()}`;
   }
 }
 
@@ -68,18 +76,21 @@ function pickDistractors(
   pool: VocabItem[],
   answerFormat: AnswerFormat,
   smartDistractors: boolean,
+  hideAnswerMeaningUntilAnswered = false,
   count = 3,
 ): VocabItem[] {
-  const targetSig = getOptionSignature(target, answerFormat);
+  const targetSig = getOptionSignature(target, answerFormat, hideAnswerMeaningUntilAnswered);
   const candidates = pool.filter(
-    (item) => item.id !== target.id && getOptionSignature(item, answerFormat) !== targetSig,
+    (item) =>
+      item.id !== target.id &&
+      getOptionSignature(item, answerFormat, hideAnswerMeaningUntilAnswered) !== targetSig,
   );
 
   // Loại trùng signature giữa các đáp án nhiễu
   const deduped: VocabItem[] = [];
   const seenSigs = new Set<string>([targetSig]);
   for (const item of fisherYatesShuffle(candidates)) {
-    const sig = getOptionSignature(item, answerFormat);
+    const sig = getOptionSignature(item, answerFormat, hideAnswerMeaningUntilAnswered);
     if (!seenSigs.has(sig)) {
       seenSigs.add(sig);
       deduped.push(item);
@@ -131,6 +142,7 @@ export function generateQuizQuestions(
       allPoolVocabs,
       answerFormat,
       config.smartDistractors,
+      Boolean(config.hideAnswerMeaningUntilAnswered),
       3,
     );
 

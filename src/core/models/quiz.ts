@@ -131,6 +131,8 @@ export interface QuizConfig {
   shuffleQuestions: boolean;
   shuffleOptions: boolean;
   smartDistractors: boolean;
+  /** Khi bật: ở các kiểu đáp án có kèm sẵn nghĩa (Pinyin + Nghĩa, Hán + Nghĩa), ẩn nghĩa trước khi chọn và chỉ hiện sau khi trả lời. */
+  hideAnswerMeaningUntilAnswered?: boolean;
   questionCount: number | 'all';
   onlyWrongVocabs?: VocabItem[];
 }

@@ -12,6 +12,7 @@ import {
   Play,
   Plus,
   Search,
+  SquareStack,
   Trash2,
   Volume2,
 } from 'lucide-react';
@@ -40,10 +41,15 @@ import { VocabFormModal } from './components/VocabFormModal';
 
 interface DecksViewProps {
   onStartQuizForDeck: (deckId: string) => void;
+  onStartFlashcardForDeck: (deckId: string) => void;
   onInspectHanzi: (word: { hanzi: string; pinyin?: string; meaning?: string }) => void;
 }
 
-export function DecksView({ onStartQuizForDeck, onInspectHanzi }: DecksViewProps) {
+export function DecksView({
+  onStartQuizForDeck,
+  onStartFlashcardForDeck,
+  onInspectHanzi,
+}: DecksViewProps) {
   const [selectedDeckId, setSelectedDeckId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [speechRate, setSpeechRate] = useSpeechRate();
@@ -210,15 +216,26 @@ export function DecksView({ onStartQuizForDeck, onInspectHanzi }: DecksViewProps
             Tất cả bộ từ
           </button>
 
-          <button
-            type="button"
-            onClick={() => onStartQuizForDeck(selectedDeck.id)}
-            disabled={totalInDeck < 2}
-            className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Play className="h-4 w-4 fill-current" />
-            Làm trắc nghiệm ({totalInDeck} từ)
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onStartFlashcardForDeck(selectedDeck.id)}
+              disabled={totalInDeck < 1}
+              className="inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm font-semibold text-sky-700 transition hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <SquareStack className="h-4 w-4" />
+              Lật thẻ ({totalInDeck})
+            </button>
+            <button
+              type="button"
+              onClick={() => onStartQuizForDeck(selectedDeck.id)}
+              disabled={totalInDeck < 2}
+              className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Play className="h-4 w-4 fill-current" />
+              Làm trắc nghiệm ({totalInDeck} từ)
+            </button>
+          </div>
         </div>
 
         <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
@@ -613,19 +630,28 @@ export function DecksView({ onStartQuizForDeck, onInspectHanzi }: DecksViewProps
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 pt-1" onClick={(e) => e.stopPropagation()}>
+                  <div className="flex items-center gap-1.5 pt-1" onClick={(e) => e.stopPropagation()}>
                     <button
                       type="button"
                       onClick={() => setSelectedDeckId(deck.id)}
-                      className="flex-1 rounded-xl border border-slate-200 bg-slate-50 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+                      className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
                     >
-                      Quản lý từ
+                      Quản lý
+                    </button>
+                    <button
+                      type="button"
+                      disabled={stat.total < 1}
+                      onClick={() => onStartFlashcardForDeck(deck.id)}
+                      className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-sky-200 bg-sky-50 py-2 text-xs font-semibold text-sky-700 transition hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <SquareStack className="h-3.5 w-3.5" />
+                      Lật thẻ
                     </button>
                     <button
                       type="button"
                       disabled={stat.total < 2}
                       onClick={() => onStartQuizForDeck(deck.id)}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-600 py-2 text-xs font-semibold text-white transition hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-sky-600 py-2 text-xs font-semibold text-white transition hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <Play className="h-3.5 w-3.5 fill-current" />
                       Trắc nghiệm

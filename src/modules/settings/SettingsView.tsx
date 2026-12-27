@@ -56,9 +56,10 @@ const STUDY_MODES_ROADMAP: StudyModeDescriptor[] = [
   {
     id: 'flashcard',
     name: 'Flashcard lật thẻ & Ôn tập ngắt quãng (SRS)',
-    description: 'Module mở rộng đã chừa sẵn dữ liệu SRS trong mỗi từ vựng.',
+    description:
+      'Thẻ lật 3D học chữ Hán theo 11 chiều (kèm Pinyin + Nghĩa → Hán), đánh giá thuộc/chưa thuộc và lọc từ cần ôn SRS.',
     minWords: 1,
-    status: 'coming_soon',
+    status: 'active',
   },
 ];
 
@@ -196,7 +197,7 @@ export function SettingsView() {
           </span>
         </div>
         <p className="mt-1 text-xs leading-relaxed text-slate-500">
-          Áp dụng đồng bộ cho toàn bộ nút loa trong Kho từ vựng, Trắc nghiệm và Tập viết. Bạn cũng có thể bấm trực tiếp nút tốc độ ngay cạnh nút loa để đổi nhanh.
+          Áp dụng đồng bộ cho toàn bộ nút loa trong Kho từ vựng, Lật thẻ, Trắc nghiệm và Tập viết. Bạn cũng có thể bấm trực tiếp nút tốc độ ngay cạnh nút loa để đổi nhanh.
         </p>
 
         <div className="mt-4 space-y-3">
@@ -346,7 +347,7 @@ export function SettingsView() {
             </h2>
           </div>
           <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-bold text-sky-700">
-            v1.5.0
+            v1.6.0
           </span>
         </div>
         <div className="mt-3 grid grid-cols-1 gap-3 text-xs text-slate-600 sm:grid-cols-2">

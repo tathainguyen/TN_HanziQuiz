@@ -38,19 +38,26 @@ Tải phiên bản mới nhất tại **[GitHub Releases](https://github.com/tat
 - Nút **Tải âm thanh offline** để lưu sẵn toàn bộ MP3 phát âm (từ, từng chữ đơn, câu ví dụ) trên máy (PC & Android).
 - Gỡ từ khỏi bộ hoặc xóa bộ vẫn bảo toàn từ gốc trong **Kho từ vựng**.
 
-### 3. Trắc nghiệm
+### 3. Lật thẻ Flashcard (Học chữ Hán & SRS)
+- Chọn học từ 1/nhiều **Bộ từ**, **Toàn bộ Kho từ vựng** hoặc lọc riêng **Chỉ từ cần ôn SRS** (chưa thuộc vững hoặc đến hạn ôn).
+- **11 chiều lật thẻ linh hoạt** giữa Chữ Hán, Pinyin và Nghĩa (có sẵn **Hỗn hợp ngẫu nhiên** và chế độ chuyên luyện nhớ mặt chữ **Pinyin + Nghĩa → Hán**).
+- Thẻ lật 3D mượt (không lóe đáp án khi chuyển thẻ), tự hiện nút nghe ở mặt trước khi có Hán/Pinyin (ẩn khi chỉ có Nghĩa), mặt sau hiện đầy đủ Hán – Pinyin – Loại từ – Nghĩa – Câu ví dụ kèm nút loa và nút **Xem cách viết (W)**.
+- Đánh giá **Đã thuộc / Chưa thuộc** (bấm nút, phím tắt PC `1`/`2`/`←`/`→`, hoặc vuốt trái/phải trên điện thoại), cập nhật tiến độ SRS và hỗ trợ **Lật lại riêng các thẻ chưa thuộc**.
+
+### 4. Trắc nghiệm
 - Chọn đề từ 1/nhiều **Bộ từ** hoặc **Toàn bộ Kho từ vựng**.
 - **10 chiều hỏi – đáp linh hoạt** giữa Chữ Hán, Pinyin và Nghĩa tiếng Việt (đặt **Hỗn hợp ngẫu nhiên** lên đầu mặc định).
+- Tùy chọn **Chỉ hiện nghĩa đáp án sau khi chọn**: với kiểu `Hán → Pinyin + Nghĩa`, `Pinyin → Hán + Nghĩa` (và Hỗn hợp), ẩn dòng nghĩa trên 4 đáp án trước khi chọn để tránh nhìn nghĩa đoán mò rồi tự hiện nghĩa ngay sau khi trả lời (các kiểu khác giữ nguyên).
 - Câu hỏi bắt đầu từ **Chữ Hán** hoặc **Pinyin** có sẵn phát âm trước khi trả lời; câu hỏi bắt đầu từ **Nghĩa** chỉ hiện phát âm sau khi chọn đáp án.
 - Đảo câu **Fisher-Yates** (tránh lặp thứ tự vòng trước), đảo 4 đáp án, đáp án nhiễu cùng số chữ Hán; sau khi trả lời hiện đầy đủ Loại từ, khối **Câu ví dụ (Chữ Hán + Pinyin + Nghĩa + nút nghe)**, mở xem nét chữ ngay và hỗ trợ **Ôn lại riêng các từ vừa sai**.
 
-### 4. Tập viết
+### 5. Tập viết
 - Tra cứu đồng bộ toàn bộ Kho từ vựng & **3.189 từ chuẩn HSK 3.0 (Cấp 1–4)** bằng Chữ Hán, Pinyin hoặc Nghĩa tiếng Việt kèm gợi ý, Loại từ, cấp độ HSK và câu ví dụ minh họa; chọn nhanh **10 từ gần nhất trong Kho**.
 - **Đóng gói sẵn 9.574 chữ Hán offline** (32 gói JSON thuần — không phụ thuộc `.gz` hay `DecompressionStream`): xem nét và tập viết tức thì không cần mạng trên cả PC và Android.
 - Tách từ ghép thành từng chữ đơn kèm Pinyin riêng; hỗ trợ **nghe từng chữ đơn** hoặc **nghe cả từ**.
 - Xem nét tự động lặp liên tục (Tạm dừng/Tiếp tục, Viết lại, Chạy từng nét, 3 tốc độ viết, tô màu bộ thủ, dải thứ tự nét `1 → N`) và chế độ **Tập viết tương tác** chấm từng nét.
 
-### 5. Phát âm đồng bộ PC & Android + Sao lưu JSON
+### 6. Phát âm đồng bộ PC & Android + Sao lưu JSON
 - **Giọng đọc PC & Android giống hệt nhau:** Cả Windows `.exe` và Android `.apk` dùng chung nguồn MP3 `zh-CN` chuẩn Phổ Thông (Google TTS + dự phòng Youdao TTS), kiểm tra đúng `Content-Type` âm thanh trước khi lưu cache cục bộ (thư mục đĩa trên PC / IndexedDB trên Android), dự phòng giọng hệ thống khi mất mạng với từ chưa cache.
 - **Tốc độ đọc `0.4x` – `1.6x`** đồng bộ toàn ứng dụng có giữ chuẩn 4 thanh điệu (`preservesPitch`).
 - **Lưu & Chia sẻ JSON chuẩn trên Android:** Lưu file thật vào `Documents/TN_HanziQuiz/` và mở bảng Chia sẻ gốc (Zalo, Drive, Files...), kèm nút **Sao chép mã JSON** & **Dán mã JSON** để chuyển máy tức thì.
@@ -58,14 +65,15 @@ Tải phiên bản mới nhất tại **[GitHub Releases](https://github.com/tat
 
 ---
 
-## Phím tắt trên PC (màn hình Trắc nghiệm)
+## Phím tắt trên PC (Trắc nghiệm & Lật thẻ)
 
-| Phím | Tác dụng |
-| :--- | :--- |
-| `1`, `2`, `3`, `4` | Chọn đáp án A, B, C, D |
-| `Enter` / `Space` | Sang câu tiếp theo (sau khi trả lời) |
-| `W` | Mở xem cách viết & phát âm từng chữ của câu hiện tại |
-| `Esc` | Đóng cửa sổ đang mở |
+| Phím | Trắc nghiệm | Lật thẻ Flashcard |
+| :--- | :--- | :--- |
+| `1`, `2`, `3`, `4` | Chọn đáp án A, B, C, D | `1` / `←` Chưa thuộc · `2` / `→` Đã thuộc (sau khi lật) |
+| `Space` / `Enter` | Sang câu tiếp theo (sau khi trả lời) | Lật thẻ xem mặt sau / mặt trước |
+| `A` | — | Nghe phát âm thẻ hiện tại |
+| `W` | Mở xem cách viết & phát âm từng chữ | Mở xem cách viết & phát âm từng chữ |
+| `Esc` | Đóng cửa sổ đang mở | Đóng cửa sổ đang mở |
 
 ---
 
@@ -83,7 +91,7 @@ Tải phiên bản mới nhất tại **[GitHub Releases](https://github.com/tat
     │   ├── dictionary/                     # hsk3-1-4.json (3.189 từ + Loại từ nhúng thẳng), autoFillService (Tatoeba + dịch đa tầng)
     │   ├── hanzi/                          # strokeLoader.ts (32 file JSON thuần offline)
     │   └── storage/                        # Dexie v2, IndexedDB repository, Backup JSON + Android Share
-    ├── modules/                            # library / decks / quiz / hanzi-writer / settings
+    ├── modules/                            # library / decks / flashcard / quiz / hanzi-writer / settings
     ├── shared/                             # Modal, SpeakButton
     └── App.tsx                             # Điều hướng PC Sidebar, Mobile Bottom Nav & Android Back
 ```
@@ -115,11 +123,11 @@ npm run android:sync
 
 ```bash
 # Phát hành cả Windows Portable (.exe) và Android (.apk)
-git tag v1.5.0 && git push origin v1.5.0
+git tag v1.6.0 && git push origin v1.6.0
 
 # Cập nhật riêng bản Windows (.exe) hoặc riêng bản Android (.apk) vào Release có sẵn
-git tag win-v1.5.0 && git push origin win-v1.5.0
-git tag apk-v1.5.0 && git push origin apk-v1.5.0
+git tag win-v1.6.0 && git push origin win-v1.6.0
+git tag apk-v1.6.0 && git push origin apk-v1.6.0
 ```
 
 ---
